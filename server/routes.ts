@@ -1,24 +1,19 @@
-import type { Express } from "express";
-import { createServer, type Server } from "http";
-import { storage } from "./storage";
+import type { Express, Request, Response, NextFunction } from "express";
+import type { Server } from "http";
+import { sanitizeUser, storage, type StoredUser } from "./storage";
 import passport from "passport";
 
-function ensureAuthenticated(req: any, res: any, next: any) {
-  if (req.isAuthenticated && req.isAuthenticated()) return next();
-  res.status(401).json({ message: "Not authenticated" });
+function ensureAuthenticated(req: Request, res: Response, next: NextFunction) {
+  if (req.isAuthenticated && req.isAuthenticated() && req.user) {
+    return next();
+  }
+  return res.status(401).json({ error: "Not authenticated" });
 }
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
-
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
-
-
   // Register Google auth routes using the callback path from env when available.
   // This ensures the server listens on the exact path configured in Google Cloud Console
   // and also accepts the `/api`-prefixed variants so older client links continue to work.
@@ -27,7 +22,7 @@ export async function registerRoutes(
   try {
     const u = new URL(callbackUrl);
     callbackPath = u.pathname;
-  } catch (err) {
+  } catch {
     callbackPath = "/api/auth/google/callback";
   }
 
@@ -44,20 +39,29 @@ export async function registerRoutes(
   const callbackCandidates = new Set([normalize(callbackPath), normalize(`/api${callbackPath}`)]);
 
   for (const p of authCandidates) {
-    // register auth entry (scope request)
-    app.get(p, passport.authenticate("google", { scope: ["profile", "email"] }));
+    app.get(p, (req, res, next) => {
+      if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+        return res.status(503).json({ error: "Google OAuth is not configured on this server" });
+      }
+      return passport.authenticate("google", { scope: ["profile", "email"] })(req, res, next);
+    });
   }
 
   for (const p of callbackCandidates) {
     app.get(
       p,
-      passport.authenticate("google", { failureRedirect: "/welcome" }),
-      (req, res) => {
+      (req, res, next) => {
+        if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+          return res.redirect("/welcome");
+        }
+        return passport.authenticate("google", { failureRedirect: "/welcome" })(req, res, next);
+      },
+      (_req, res) => {
         const frontend = process.env.FRONTEND_ORIGIN || "/";
         try {
           const url = new URL(frontend);
           res.redirect(url.toString());
-        } catch (e) {
+        } catch {
           res.redirect(frontend);
         }
       },
@@ -71,14 +75,13 @@ export async function registerRoutes(
         return res.status(500).json({ ok: false, error: "Logout failed" });
       }
       // Destroy the session
-      req.session?.destroy?.((err) => {
-        if (err) {
-          console.error("Session destroy error:", err);
+      req.session?.destroy?.((destroyErr) => {
+        if (destroyErr) {
+          console.error("Session destroy error:", destroyErr);
           return res.status(500).json({ ok: false, error: "Session destroy failed" });
         }
         // Clear session cookie
-        res.clearCookie("connect.sid"); // standard Express session cookie name
-        // Also clear any OAuth session cookies that might exist
+        res.clearCookie("connect.sid");
         res.clearCookie("passport-session");
         res.json({ ok: true });
       });
@@ -87,116 +90,90 @@ export async function registerRoutes(
 
   app.get("/api/auth/user", (req, res) => {
     if (req.user) {
-      // Ensure displayName is returned as the user's readable name (email or display name)
-      const user = req.user as any;
-      const displayName = user.displayName || user.username || "User";
-      res.json({ user: { ...user, displayName } });
+      res.json({ user: sanitizeUser(req.user as StoredUser) });
     } else {
       res.status(200).json({ user: null });
     }
   });
 
   // Endpoint to sync authenticated user to client-side profile storage
-  app.post("/api/auth/sync-profile", (req, res) => {
-    if (!req.user) {
-      return res.status(401).json({ error: "Not authenticated" });
-    }
-    const user = req.user as any;
-    const displayName = user.displayName || user.username || "User";
+  app.post("/api/auth/sync-profile", ensureAuthenticated, (req, res) => {
+    const safeUser = sanitizeUser(req.user as StoredUser);
     res.json({
       ok: true,
       profile: {
-        name: displayName,
-        currency: "₹", // default, can be extended
+        name: safeUser.displayName,
+        currency: "₹",
       },
     });
   });
 
   // Endpoint to update user profile (username/name) in database
-  app.post("/api/auth/update-profile", async (req, res) => {
-    if (!req.user) {
-      return res.status(401).json({ error: "Not authenticated" });
-    }
+  app.post("/api/auth/update-profile", ensureAuthenticated, async (req, res) => {
+    const user = req.user as StoredUser;
+    const { name } = req.body ?? {};
 
-    const user = req.user as any;
-    const { name } = req.body;
-
-    if (!name || typeof name !== "string" || name.trim() === "") {
+    if (typeof name !== "string" || name.trim().length === 0) {
       return res.status(400).json({ error: "Invalid name provided" });
     }
 
+    const newName = name.trim();
+    if (newName.length > 80) {
+      return res.status(400).json({ error: "Name must be 80 characters or fewer" });
+    }
+
     try {
-      const newName = name.trim();
-      console.log(`[Profile Update] Starting - User ID: ${user.id}, Current: "${user.username}", New: "${newName}"`);
-      
-      // Update user in storage with new username
-      const updated = await storage.updateUser(user.id, { username: newName });
-      
+      const updated = await storage.updateUser(user.id, {
+        username: newName,
+        displayName: newName,
+      });
+
       if (!updated) {
-        console.error(`[Profile Update] ERROR: User ${user.id} not found after update attempt`);
         return res.status(404).json({ error: "User not found" });
       }
 
-      console.log(`[Profile Update] SUCCESS: User updated in database`);
-      console.log(`[Profile Update] Updated user from DB:`, JSON.stringify(updated));
-
-      // Update the session user object with fresh data
-      req.user = updated as any;
-
-      // Force session to be marked as modified and saved
-      if (req.session) {
-        req.session.touch();
-        req.session.save((err) => {
-          if (err) {
-            console.error("[Profile Update] Session save error:", err);
-          } else {
-            console.log("[Profile Update] Session saved successfully");
-          }
-        });
-      }
+      const safeUser = sanitizeUser(updated);
+      req.user = safeUser as Express.User;
 
       res.json({
         ok: true,
-        message: `Profile updated successfully`,
+        message: "Profile updated successfully",
         profile: {
           name: newName,
           currency: "₹",
         },
-        user: updated,
+        user: safeUser,
       });
     } catch (err) {
       console.error("[Profile Update] ERROR:", err);
-      res.status(500).json({ error: "Failed to update profile", details: String(err) });
+      res.status(500).json({ error: "Failed to update profile" });
     }
   });
 
   // Verification endpoint: get current user from database (for debugging)
-  app.get("/api/auth/verify-user", async (req, res) => {
-    if (!req.user) {
-      return res.status(401).json({ error: "Not authenticated" });
-    }
-
-    const user = req.user as any;
+  app.get("/api/auth/verify-user", ensureAuthenticated, async (req, res) => {
+    const user = req.user as StoredUser;
     try {
-      // Fetch fresh user data from database
       const freshUser = await storage.getUser(user.id);
       if (!freshUser) {
         return res.status(404).json({ error: "User not found in database" });
       }
 
-      console.log(`[Verify User] Retrieved user from DB:`, freshUser);
+      const safeSession = sanitizeUser(user);
+      const safeDb = sanitizeUser(freshUser);
+
       res.json({
         ok: true,
         sessionUser: {
-          id: user.id,
-          username: user.username,
-          displayName: user.displayName,
+          id: safeSession.id,
+          username: safeSession.username,
+          displayName: safeSession.displayName,
         },
-        databaseUser: freshUser,
+        databaseUser: safeDb,
       });
     } catch (err) {
       console.error("Verify user error:", err);
-      res.status(500).json({ error: "Failed to verify user", details: String(err) });
+      res.status(500).json({ error: "Failed to verify user" });
     }
   });
 

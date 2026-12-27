@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { User } from "lucide-react";
+import { ArrowRight, User } from "lucide-react";
 import { useLocation } from "wouter";
 
 import MobileContainer from "@/components/layout/mobile-container";
-import { saveProfile } from "@/lib/storage";
+import { getProfile, saveProfile } from "@/lib/storage";
+import { getApiBaseUrl, getGoogleAuthUrl } from "@/lib/utils";
 
 export default function Onboarding() {
   const [name, setName] = useState("");
@@ -13,40 +14,56 @@ export default function Onboarding() {
   // Handle manual start
   const handleStart = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
 
-    saveProfile({ name, currency: "₹" });
+    saveProfile({ name: trimmed, currency: "₹", notificationsEnabled: true });
     setLocation("/");
   };
 
   // Auto-login if already authenticated
   useEffect(() => {
+    const apiBase = getApiBaseUrl();
     const checkAuth = async () => {
       try {
-        const res = await fetch("/api/auth/user", {
+        const res = await fetch(`${apiBase}/api/auth/user`, {
           credentials: "include",
         });
+        if (!res.ok) return;
         const data = await res.json();
 
         if (data?.user) {
+          const existing = getProfile();
           try {
-            const sync = await fetch("/api/auth/sync-profile", {
+            const sync = await fetch(`${apiBase}/api/auth/sync-profile`, {
               method: "POST",
               credentials: "include",
             });
-            const syncData = await sync.json();
-
-            if (syncData?.profile) {
-              saveProfile(syncData.profile);
-              setLocation("/");
-              return;
+            if (sync.ok) {
+              const syncData = await sync.json();
+              if (syncData?.profile) {
+                saveProfile({
+                  ...existing,
+                  name: syncData.profile.name,
+                  currency: existing?.currency || syncData.profile.currency || "₹",
+                  notificationsEnabled: existing?.notificationsEnabled ?? true,
+                });
+                setLocation("/");
+                return;
+              }
             }
           } catch {
-            const displayName =
-              data.user.displayName || data.user.username || "User";
-            saveProfile({ name: displayName, currency: "₹" });
-            setLocation("/");
+            // Fall through to profile data from /api/auth/user
           }
+          const displayName =
+            data.user.displayName || data.user.username || "User";
+          saveProfile({
+            ...existing,
+            name: displayName,
+            currency: existing?.currency || "₹",
+            notificationsEnabled: existing?.notificationsEnabled ?? true,
+          });
+          setLocation("/");
         }
       } catch {
         // not authenticated → stay on onboarding
@@ -98,20 +115,22 @@ export default function Onboarding() {
         </div>
 
         {/* ---------- FORM ---------- */}
-        <form onSubmit={handleStart} className="space-y-6">
+        <form onSubmit={handleStart} className="space-y-4">
           {/* Name Input */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-white/70 ml-1">
+            <label htmlFor="onboarding-name" className="text-sm font-medium text-white/70 ml-1">
               What should we call you?
             </label>
 
             <div className="relative">
               <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/50" />
               <input
+                id="onboarding-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Enter your name"
+                maxLength={80}
                 className="
                   w-full
                   bg-white/10
@@ -129,10 +148,42 @@ export default function Onboarding() {
             </div>
           </div>
 
+          {/* Primary Submit Button */}
+          <button
+            type="submit"
+            disabled={!name.trim()}
+            className="
+              w-full
+              bg-zinc-950
+              text-white
+              font-semibold
+              py-4
+              rounded-xl
+              flex
+              items-center
+              justify-center
+              gap-2
+              shadow-lg
+              active:scale-[0.98]
+              transition
+              disabled:opacity-50
+              disabled:cursor-not-allowed
+            "
+          >
+            Get Started
+            <ArrowRight className="w-5 h-5" />
+          </button>
+
+          <div className="flex items-center gap-3 py-1">
+            <div className="h-px flex-1 bg-white/20" />
+            <span className="text-xs font-medium text-white/60 uppercase tracking-wider">or</span>
+            <div className="h-px flex-1 bg-white/20" />
+          </div>
+
           {/* Google Sign In */}
           <button
             type="button"
-            onClick={() => (window.location.href = "https://expensebuddy-api.onrender.com/auth/google")}
+            onClick={() => (window.location.href = getGoogleAuthUrl())}
             className="
               w-full
               bg-white/95

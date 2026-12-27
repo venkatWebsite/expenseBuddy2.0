@@ -1,15 +1,24 @@
 import 'dotenv/config';
 import express, { type Request, Response, NextFunction } from "express";
 import session from "express-session";
+import createMemoryStore from "memorystore";
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
-import { storage } from "./storage";
+import { sanitizeUser, storage, type StoredUser } from "./storage";
 
 const app = express();
 const httpServer = createServer(app);
+const isProduction = process.env.NODE_ENV === "production";
+
+if (isProduction) {
+  app.set("trust proxy", 1);
+  if (!process.env.SESSION_SECRET) {
+    console.warn("Warning: SESSION_SECRET is not set in production. Set a strong random secret.");
+  }
+}
 
 declare module "http" {
   interface IncomingMessage {
@@ -27,20 +36,31 @@ app.use(
 
 app.use(express.urlencoded({ extended: false }));
 
+const MemoryStore = createMemoryStore(session);
+
 // session + passport setup for authentication (Google OAuth)
 app.use(
   session({
     secret: process.env.SESSION_SECRET || "dev-secret",
     resave: false,
     saveUninitialized: false,
+    store: new MemoryStore({
+      checkPeriod: 86400000, // prune expired entries every 24h
+    }),
+    cookie: {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isProduction,
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    },
   }),
 );
 
 app.use(passport.initialize());
 app.use(passport.session());
 
-passport.serializeUser(function (user: any, done) {
-  done(null, user.id);
+passport.serializeUser(function (user, done) {
+  done(null, (user as StoredUser).id);
 });
 
 passport.deserializeUser(async function (id: string, done) {
@@ -48,7 +68,7 @@ passport.deserializeUser(async function (id: string, done) {
     const user = await storage.getUser(id);
     done(null, user || null);
   } catch (err) {
-    done(err as any);
+    done(err);
   }
 });
 
@@ -62,65 +82,40 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
         callbackURL:
           process.env.GOOGLE_CALLBACK_URL || `http://localhost:${process.env.PORT || 5000}/api/auth/google/callback`,
       },
-      async function (accessToken, refreshToken, profile, done) {
+      async function (_accessToken, _refreshToken, profile, done) {
         try {
-          // Extract the preferred display name from profile
-          const displayName =
-            // @ts-ignore
-            profile.displayName || (profile.emails && profile.emails[0] && profile.emails[0].value) || `User ${profile.id}`;
-
-          // Use a unique provider-based identifier for lookups
+          const email = profile.emails?.[0]?.value;
+          const displayName = profile.displayName || email || `User ${profile.id}`;
           const providerId = `google:${profile.id}`;
 
-          // 1) Try to find by providerId (stable lookup)
+          // 1) Look up by stable OAuth providerId
           let user = await storage.getUserByProviderId(providerId);
 
-          // 2) If not found, try to find by email/displayName (existing local account)
+          // 2) If not found, only link an existing account by verified email (never by displayName)
+          if (!user && email) {
+            const existingByEmail = await storage.getUserByEmail(email);
+            if (existingByEmail) {
+              user = (await storage.updateUser(existingByEmail.id, { providerId })) ?? existingByEmail;
+            }
+          }
+
+          // 3) Create a new user in a single write if still not found
           if (!user) {
-            user = await storage.getUserByUsername(displayName);
-            if (user) {
-              // link this local user to the provider by storing providerId
-              try {
-                await storage.updateUser(user.id, { providerId });
-                console.log(`[GoogleStrategy] Linked existing user ${user.id} to provider ${providerId}`);
-                // refresh user from DB
-                user = await storage.getUser(user.id) as any;
-              } catch (e) {
-                console.warn(`[GoogleStrategy] Failed to link user ${user?.id} to provider:`, e);
-              }
-            }
+            user = await storage.createUser({
+              username: displayName,
+              displayName,
+              email,
+              password: "",
+              providerId,
+            });
+          } else if (!user.email && email) {
+            user = (await storage.updateUser(user.id, { email })) ?? user;
           }
 
-          // 3) If user found by providerId, ensure username equals current displayName
-          if (user && user.providerId === providerId) {
-            if (user.username !== displayName) {
-              try {
-                const updated = await storage.updateUser(user.id, { username: displayName });
-                console.log(`[GoogleStrategy] Updated username for ${user.id} to ${displayName}`);
-                user = updated as any;
-              } catch (e) {
-                console.warn(`[GoogleStrategy] Failed to update username for ${user.id}:`, e);
-              }
-            }
-          }
-
-          // 4) If still no user, create a new one with both username and providerId
-          if (!user) {
-            const created = await storage.createUser({ username: displayName, password: "" } as any);
-            // store providerId field directly in DB (not part of the typed schema)
-            try {
-              await storage.updateUser(created.id, { providerId });
-            } catch (e) {
-              console.warn(`[GoogleStrategy] Failed to save providerId for new user ${created.id}:`, e);
-            }
-            user = await storage.getUser(created.id) as any;
-          }
-
-          // Return user with providerId and displayName for client and server use
-          const userForClient = { ...user, displayName, providerId };
-          done(null, userForClient);
+          // Preserve any custom username the user edited in Profile instead of overwriting on login
+          done(null, sanitizeUser(user) as Express.User);
         } catch (err) {
-          done(err as any);
+          done(err);
         }
       },
     ),
@@ -155,8 +150,10 @@ app.use((req, res, next) => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+      // Avoid logging sensitive payloads from auth routes
+      if (capturedJsonResponse && !path.startsWith("/api/auth")) {
+        const serialized = JSON.stringify(capturedJsonResponse);
+        logLine += ` :: ${serialized.length > 200 ? serialized.slice(0, 200) + "..." : serialized}`;
       }
 
       log(logLine);
@@ -171,10 +168,12 @@ app.use((req, res, next) => {
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
+    const message = status >= 500 ? "Internal Server Error" : err.message || "Request Error";
 
-    res.status(status).json({ message });
-    throw err;
+    console.error("[express error]", err);
+    if (!res.headersSent) {
+      res.status(status).json({ message });
+    }
   });
 
   // importantly only setup vite in development and after

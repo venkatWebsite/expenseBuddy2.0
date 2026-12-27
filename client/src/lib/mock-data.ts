@@ -21,6 +21,14 @@ export const CATEGORIES = [
   { id: "health", name: "Health & Fitness", icon: "HeartPulse", color: "bg-green-100 text-green-600" },
 ];
 
+export const INCOME_CATEGORIES = [
+  { id: "salary", name: "Salary", icon: "Wallet", color: "bg-emerald-100 text-emerald-600" },
+  { id: "freelance", name: "Freelance", icon: "Receipt", color: "bg-teal-100 text-teal-600" },
+  { id: "investment", name: "Investments", icon: "BookOpen", color: "bg-blue-100 text-blue-600" },
+  { id: "bonus", name: "Bonus", icon: "Gift", color: "bg-amber-100 text-amber-600" },
+  { id: "other-income", name: "Other Income", icon: "Tag", color: "bg-zinc-100 text-zinc-600" },
+];
+
 export const MOCK_TRANSACTIONS: Transaction[] = [
   {
     id: "1",

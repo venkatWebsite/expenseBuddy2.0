@@ -2,41 +2,70 @@ import { type User, type InsertUser } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { MongoClient } from "mongodb";
 
+export interface StoredUser extends User {
+  providerId?: string;
+  displayName?: string;
+  email?: string;
+}
+
+export type PublicUser = Omit<StoredUser, "password">;
+
+export function sanitizeUser(user: StoredUser): PublicUser {
+  const { password: _password, ...safe } = user;
+  return {
+    ...safe,
+    displayName: user.displayName || user.username || "User",
+  };
+}
+
 // storage interface
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
-  updateUser(id: string, updates: Partial<User>): Promise<User | undefined>;
+  getUser(id: string): Promise<StoredUser | undefined>;
+  getUserByUsername(username: string): Promise<StoredUser | undefined>;
+  getUserByProviderId(providerId: string): Promise<StoredUser | undefined>;
+  getUserByEmail(email: string): Promise<StoredUser | undefined>;
+  createUser(user: InsertUser & Partial<Pick<StoredUser, "providerId" | "displayName" | "email">>): Promise<StoredUser>;
+  updateUser(id: string, updates: Partial<Omit<StoredUser, "id">>): Promise<StoredUser | undefined>;
 }
 
 // in-memory fallback (keeps previous behaviour)
 class MemStorage implements IStorage {
-  private users: Map<string, User>;
+  private users: Map<string, StoredUser>;
 
   constructor() {
     this.users = new Map();
   }
 
-  async getUser(id: string): Promise<User | undefined> {
+  async getUser(id: string): Promise<StoredUser | undefined> {
     return this.users.get(id);
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
+  async getUserByUsername(username: string): Promise<StoredUser | undefined> {
     return Array.from(this.users.values()).find((user) => user.username === username);
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
+  async getUserByProviderId(providerId: string): Promise<StoredUser | undefined> {
+    return Array.from(this.users.values()).find((user) => user.providerId === providerId);
+  }
+
+  async getUserByEmail(email: string): Promise<StoredUser | undefined> {
+    return Array.from(this.users.values()).find((user) => user.email === email);
+  }
+
+  async createUser(
+    insertUser: InsertUser & Partial<Pick<StoredUser, "providerId" | "displayName" | "email">>,
+  ): Promise<StoredUser> {
     const id = randomUUID();
-    const user: User = { ...insertUser, id } as unknown as User;
+    const user: StoredUser = { ...insertUser, id };
     this.users.set(id, user);
     return user;
   }
 
-  async updateUser(id: string, updates: Partial<User>): Promise<User | undefined> {
+  async updateUser(id: string, updates: Partial<Omit<StoredUser, "id">>): Promise<StoredUser | undefined> {
     const user = this.users.get(id);
     if (!user) return undefined;
-    const updated = { ...user, ...updates };
+    const { id: _ignored, ...safeUpdates } = updates as Partial<StoredUser>;
+    const updated: StoredUser = { ...user, ...safeUpdates, id };
     this.users.set(id, updated);
     return updated;
   }
@@ -45,13 +74,26 @@ class MemStorage implements IStorage {
 // MongoDB-backed storage
 class MongoStorage implements IStorage {
   private client: MongoClient;
-  private ready: Promise<void>;
+  private ready: Promise<void> | null = null;
   private dbName: string;
 
   constructor(uri: string, dbName?: string) {
     this.client = new MongoClient(uri);
     this.dbName = dbName || this.extractDbNameFromUri(uri) || "expense_tracker";
-    this.ready = this.client.connect().then(() => undefined);
+  }
+
+  private async ensureConnected(): Promise<void> {
+    if (!this.ready) {
+      this.ready = this.client
+        .connect()
+        .then(() => undefined)
+        .catch((err) => {
+          this.ready = null;
+          console.error("[MongoStorage] Connection failed:", err);
+          throw err;
+        });
+    }
+    return this.ready;
   }
 
   private extractDbNameFromUri(uri: string) {
@@ -66,57 +108,57 @@ class MongoStorage implements IStorage {
   }
 
   private collection() {
-    return this.client.db(this.dbName).collection("users");
+    return this.client.db(this.dbName).collection<StoredUser>("users");
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    await this.ready;
+  async getUser(id: string): Promise<StoredUser | undefined> {
+    await this.ensureConnected();
     const doc = await this.collection().findOne({ id });
-    return doc as unknown as User | undefined;
+    return doc ? (doc as unknown as StoredUser) : undefined;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    await this.ready;
+  async getUserByUsername(username: string): Promise<StoredUser | undefined> {
+    await this.ensureConnected();
     const doc = await this.collection().findOne({ username });
-    return doc as unknown as User | undefined;
+    return doc ? (doc as unknown as StoredUser) : undefined;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    await this.ready;
-    const id = randomUUID();
-    const user = { ...insertUser, id } as any;
-    await this.collection().insertOne(user);
-    return user as User;
-  }
-
-  async updateUser(id: string, updates: Partial<User>): Promise<User | undefined> {
-    await this.ready;
-    try {
-      console.log(`[MongoStorage] Attempting to update user ${id} with:`, updates);
-      
-      const result = await this.collection().findOneAndUpdate(
-        { id },
-        { $set: updates },
-        { returnDocument: "after" }
-      );
-
-      if (!result.ok || !result.value) {
-        console.error(`[MongoStorage] Update failed for user ${id}: result =`, result);
-        return undefined;
-      }
-
-      console.log(`[MongoStorage] Successfully updated user ${id}:`, result.value);
-      return result.value as unknown as User;
-    } catch (err) {
-      console.error(`[MongoStorage] Error updating user ${id}:`, err);
-      throw err;
-    }
-  }
-
-  async getUserByProviderId(providerId: string): Promise<User | undefined> {
-    await this.ready;
+  async getUserByProviderId(providerId: string): Promise<StoredUser | undefined> {
+    await this.ensureConnected();
     const doc = await this.collection().findOne({ providerId });
-    return doc as unknown as User | undefined;
+    return doc ? (doc as unknown as StoredUser) : undefined;
+  }
+
+  async getUserByEmail(email: string): Promise<StoredUser | undefined> {
+    await this.ensureConnected();
+    const doc = await this.collection().findOne({ email });
+    return doc ? (doc as unknown as StoredUser) : undefined;
+  }
+
+  async createUser(
+    insertUser: InsertUser & Partial<Pick<StoredUser, "providerId" | "displayName" | "email">>,
+  ): Promise<StoredUser> {
+    await this.ensureConnected();
+    const id = randomUUID();
+    const user: StoredUser = { ...insertUser, id };
+    await this.collection().insertOne(user);
+    return user;
+  }
+
+  async updateUser(id: string, updates: Partial<Omit<StoredUser, "id">>): Promise<StoredUser | undefined> {
+    await this.ensureConnected();
+    const { id: _ignored, ...safeUpdates } = updates as Partial<StoredUser>;
+    const result = await this.collection().findOneAndUpdate(
+      { id },
+      { $set: safeUpdates },
+      { returnDocument: "after" },
+    );
+
+    if (!result.value) {
+      return undefined;
+    }
+
+    return result.value as unknown as StoredUser;
   }
 }
 
