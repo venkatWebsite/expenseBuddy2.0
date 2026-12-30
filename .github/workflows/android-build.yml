@@ -1,0 +1,138 @@
+name: Build Android APK & AAB
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. v1.0.0)"
+        required: false
+        default: "android-latest"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web client and sync Capacitor
+        run: npm run android:sync
+
+      - name: Configure Android signing keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/release-key.keystore
+            cat > android/keystore.properties << EOF
+          storeFile=../release-key.keystore
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+          else
+            TEMP_PASS=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 20)
+            keytool -genkeypair -noprompt \
+              -keystore android/release-key.keystore \
+              -alias expensebuddy \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$TEMP_PASS" \
+              -keypass "$TEMP_PASS" \
+              -dname "CN=Expense Buddy, OU=Mobile, O=Expense Buddy, L=India, S=India, C=IN"
+            cat > android/keystore.properties << EOF
+          storeFile=../release-key.keystore
+          storePassword=$TEMP_PASS
+          keyAlias=expensebuddy
+          keyPassword=$TEMP_PASS
+          EOF
+            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build release APK and AAB
+        run: |
+          chmod +x android/gradlew
+          ./android/gradlew -p android assembleRelease bundleRelease
+
+      - name: Prepare release files
+        run: |
+          mkdir -p release-outputs
+          cp android/app/build/outputs/apk/release/app-release.apk release-outputs/expense-buddy-release.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab release-outputs/expense-buddy-release.aab
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: expense-buddy-android
+          path: |
+            release-outputs/expense-buddy-release.apk
+            release-outputs/expense-buddy-release.aab
+          retention-days: 30
+
+      - name: Resolve release tag
+        id: rel
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            NAME="Expense Buddy ${TAG} (Android)"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+            NAME="Expense Buddy ${TAG} (Android)"
+          else
+            TAG="android-latest"
+            NAME="Expense Buddy — Latest Android Build"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: ${{ steps.rel.outputs.name }}
+          body: |
+            Automated Android build of **Expense Buddy** (Capacitor).
+
+            - **expense-buddy-release.apk** — Download and install directly on Android devices
+            - **expense-buddy-release.aab** — Android App Bundle for Google Play Console
+
+            **Package ID:** `com.expensebuddy.app`
+            **Signing mode:** `${{ steps.signing.outputs.mode }}` (`ephemeral` means signed with a temporary CI keystore for testing; add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` repository secrets for permanent Play Store signing).
+          files: |
+            release-outputs/expense-buddy-release.apk
+            release-outputs/expense-buddy-release.aab
+          draft: false
+          prerelease: false

@@ -11,9 +11,14 @@
     "build": "npm run build:client",
     "start": "node dist/index.cjs",
     "check": "tsc",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "android:sync": "npm run build:client && npx cap sync android",
+    "android:build:apk": "npm run android:sync && ./android/gradlew -p android assembleRelease",
+    "android:build:aab": "npm run android:sync && ./android/gradlew -p android bundleRelease"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "@hookform/resolvers": "^3.10.0",
     "@jridgewell/trace-mapping": "^0.3.25",
     "@radix-ui/react-accordion": "^1.2.12",
@@ -51,6 +56,7 @@
     "cmdk": "^1.1.1",
     "connect-pg-simple": "^10.0.0",
     "date-fns": "^3.6.0",
+    "dotenv": "^16.1.4",
     "drizzle-orm": "^0.39.3",
     "drizzle-zod": "^0.7.0",
     "embla-carousel-react": "^8.6.0",
@@ -62,11 +68,10 @@
     "jspdf-autotable": "^5.0.7",
     "lucide-react": "^0.545.0",
     "memorystore": "^1.6.7",
-    "next-themes": "^0.4.6",
-    "passport-google-oauth20": "^2.0.0",
-    "passport": "^0.7.0",
     "mongodb": "^5.7.0",
-    "dotenv": "^16.1.4",
+    "next-themes": "^0.4.6",
+    "passport": "^0.7.0",
+    "passport-google-oauth20": "^2.0.0",
     "passport-local": "^1.0.0",
     "pg": "^8.16.3",
     "react": "^19.2.0",
@@ -86,6 +91,7 @@
     "zod-validation-error": "^3.4.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "@replit/vite-plugin-cartographer": "^0.4.4",
     "@replit/vite-plugin-dev-banner": "^0.1.1",
     "@replit/vite-plugin-runtime-error-modal": "^0.0.4",
