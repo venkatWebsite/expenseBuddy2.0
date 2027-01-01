@@ -2,15 +2,22 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   UPI_APPS,
+  BANK_APP_NAMES,
+  EMAIL_ALERT_APP_NAMES,
   parseUpiNotificationText,
   suggestCategoryForUpi,
 } from "../upi-parser";
-import { computeUpiExpenseSpend } from "../upi-storage";
+import { DEFAULT_UPI_SETTINGS, computeUpiExpenseSpend } from "../upi-storage";
 import type { Transaction } from "../mock-data";
 
-describe("UPI Notification Parser", () => {
-  it("contains all 13 dedicated UPI apps and excludes SMS/chat apps", () => {
+describe("UPI & Bank Alert Notification Parser", () => {
+  it("contains all 13 dedicated UPI apps, defaults to top 3, and disables fallbacks by default", () => {
     assert.equal(UPI_APPS.length, 13);
+    assert.equal(BANK_APP_NAMES.length, 14);
+    assert.equal(EMAIL_ALERT_APP_NAMES.length, 4);
+    assert.deepEqual(DEFAULT_UPI_SETTINGS.enabledAppIds, ["google_pay", "phonepe", "paytm"]);
+    assert.equal(DEFAULT_UPI_SETTINGS.trackBankApps, false);
+    assert.equal(DEFAULT_UPI_SETTINGS.trackBankEmails, false);
     const pkgs = new Set(UPI_APPS.map((a) => a.packageName));
     assert.equal(pkgs.has("com.whatsapp"), false);
     assert.equal(pkgs.has("com.google.android.apps.messaging"), false);
@@ -31,6 +38,8 @@ describe("UPI Notification Parser", () => {
     assert.equal(parsed.type, "expense");
     assert.equal(parsed.merchant, "Swiggy");
     assert.equal(parsed.partyType, "merchant");
+    assert.equal(parsed.sourceKind, "upi_app");
+    assert.equal(parsed.crossSourceKey, "expense|350.00");
     const cat = suggestCategoryForUpi(parsed.merchant, parsed.type, parsed.partyType);
     assert.equal(cat.category, "Food & Dining");
   });
@@ -64,6 +73,144 @@ describe("UPI Notification Parser", () => {
     assert.equal(
       suggestCategoryForUpi(credit.merchant, credit.type, credit.partyType).category,
       "Peer Transfer",
+    );
+  });
+
+  it("parses small transactions of ₹500 or less with no minimum floor", () => {
+    const chai = parseUpiNotificationText({
+      appId: "google_pay",
+      title: "Google Pay",
+      text: "Paid ₹40 to Chai Point",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(chai);
+    assert.equal(chai.amount, 40);
+    assert.equal(chai.merchant, "Chai Point");
+
+    const boundary = parseUpiNotificationText({
+      appId: "phonepe",
+      title: "PhonePe",
+      text: "Paid ₹500 to Swiggy",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(boundary);
+    assert.equal(boundary.amount, 500);
+    assert.equal(boundary.merchant, "Swiggy");
+  });
+
+  it("parses verified Indian bank email alerts for ≤ ₹500 RBI fallback", () => {
+    const hdfc = parseUpiNotificationText({
+      appId: "bank_email",
+      text: "HDFC Bank InstaAlerts: Rs.120.00 has been debited from account **1234 to VPA tea@okicici CHAI POINT on 01-01-27. Ref 700123456789",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(hdfc);
+    assert.equal(hdfc.amount, 120);
+    assert.equal(hdfc.type, "expense");
+    assert.equal(hdfc.merchant, "CHAI POINT");
+    assert.equal(hdfc.upiAppLabel, "HDFC Bank Email");
+    assert.equal(hdfc.sourceKind, "bank_email");
+    assert.equal(hdfc.merchant.includes("@"), false);
+    assert.equal(hdfc.merchant.includes("1234"), false);
+    assert.equal(hdfc.merchant.includes("700123456789"), false);
+    assert.equal(suggestCategoryForUpi(hdfc.merchant, hdfc.type, hdfc.partyType).category, "Food & Dining");
+
+    const icici = parseUpiNotificationText({
+      packageName: "com.google.android.gm",
+      title: "ICICI Bank",
+      text: "Acct XX1234 debited for Rs.85.00; Info: UPI/ZOMATO. Avl Bal INR 12,450.00",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(icici);
+    assert.equal(icici.amount, 85);
+    assert.equal(icici.merchant, "ZOMATO");
+    assert.equal(icici.upiAppLabel, "ICICI Bank Email");
+    assert.equal(suggestCategoryForUpi(icici.merchant, icici.type, icici.partyType).category, "Food & Dining");
+
+    const axis = parseUpiNotificationText({
+      packageName: "com.microsoft.office.outlook",
+      title: "Axis Bank",
+      text: "Your A/c XX5678 is debited by INR 45.00. Info: UPI/P2M/700123456789/SWIGGY",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(axis);
+    assert.equal(axis.amount, 45);
+    assert.equal(axis.merchant, "SWIGGY");
+    assert.equal(axis.partyType, "merchant");
+    assert.equal(axis.upiAppLabel, "Axis Bank Email");
+
+    const sbi = parseUpiNotificationText({
+      packageName: "com.samsung.android.email.provider",
+      title: "SBI Alert",
+      text: "Your A/c XX1234 is debited by Rs.250.00 on 01Jan27 trf to RAHUL SHARMA Refno 700123456789",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(sbi);
+    assert.equal(sbi.amount, 250);
+    assert.equal(sbi.merchant, "RAHUL SHARMA");
+    assert.equal(sbi.partyType, "person");
+    assert.equal(suggestCategoryForUpi(sbi.merchant, sbi.type, sbi.partyType).category, "Transfers & P2P");
+
+    const credit = parseUpiNotificationText({
+      packageName: "com.yahoo.mobile.client.android.mail",
+      title: "HDFC Bank InstaAlerts",
+      text: "Rs.300.00 has been credited to account **1234 by VPA priya@okaxis PRIYA VERMA on 01-01-27",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(credit);
+    assert.equal(credit.amount, 300);
+    assert.equal(credit.type, "income");
+    assert.equal(credit.merchant, "PRIYA VERMA");
+    assert.equal(suggestCategoryForUpi(credit.merchant, credit.type, credit.partyType).category, "Peer Transfer");
+  });
+
+  it("parses Indian bank app push notifications", () => {
+    const bankPush = parseUpiNotificationText({
+      packageName: "com.hdfcbank.android.now",
+      title: "HDFC Bank",
+      text: "Rs.180.00 spent on account **1234 at STARBUCKS on 01-01-27",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(bankPush);
+    assert.equal(bankPush.amount, 180);
+    assert.equal(bankPush.type, "expense");
+    assert.equal(bankPush.merchant, "STARBUCKS");
+    assert.equal(bankPush.sourceKind, "bank_app");
+    assert.equal(bankPush.upiAppLabel, "HDFC Bank");
+  });
+
+  it("rejects personal emails, casual bank mentions, e-statements, and bank OTP emails", () => {
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.gm",
+        title: "Rahul Sharma",
+        text: "Hey, I paid ₹200 for lunch today",
+      }),
+      null,
+    );
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.gm",
+        title: "Amit",
+        text: "I went to HDFC Bank and paid ₹200 for coffee",
+      }),
+      null,
+    );
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.gm",
+        title: "HDFC Bank",
+        text: "Your monthly e-statement for account **1234 is ready. Total due Rs. 4,500",
+      }),
+      null,
+    );
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.gm",
+        title: "HDFC Bank InstaAlerts",
+        text: "Your OTP for INR 250.00 transaction is 654321",
+      }),
+      null,
     );
   });
 
@@ -138,14 +285,21 @@ describe("UPI Notification Parser", () => {
     assert.equal(parsed.merchant, "Chai Point");
   });
 
-  it("generates stable dedupe fingerprints within 2-minute buckets", () => {
+  it("generates stable dedupe fingerprints and matching cross-source keys", () => {
     const base = 1_700_000_040_000;
-    const a = parseUpiNotificationText({ appId: "google_pay", text: "Paid ₹100 to Uber", timestamp: base });
-    const b = parseUpiNotificationText({ appId: "google_pay", text: "Paid ₹100 to Uber", timestamp: base + 5_000 });
-    const c = parseUpiNotificationText({ appId: "google_pay", text: "Paid ₹100 to Uber", timestamp: base + 240_000 });
-    assert.ok(a && b && c);
+    const a = parseUpiNotificationText({ appId: "google_pay", text: "Paid ₹250 to Swiggy", timestamp: base });
+    const b = parseUpiNotificationText({ appId: "google_pay", text: "Paid ₹250 to Swiggy", timestamp: base + 5_000 });
+    const c = parseUpiNotificationText({ appId: "google_pay", text: "Paid ₹250 to Swiggy", timestamp: base + 240_000 });
+    const email = parseUpiNotificationText({
+      appId: "bank_email",
+      text: "HDFC Bank InstaAlerts: Rs.250.00 debited from account **1234 to VPA swiggy@axisbank SWIGGY on 01-01-27",
+      timestamp: base + 10_000,
+    });
+    assert.ok(a && b && c && email);
     assert.equal(a.fingerprint, b.fingerprint);
     assert.notEqual(a.fingerprint, c.fingerprint);
+    assert.equal(a.crossSourceKey, email.crossSourceKey);
+    assert.notEqual(a.sourceKind, email.sourceKind);
   });
 
   it("computes weekly (Mon-Sun) and monthly UPI expenses separately from manual entries", () => {

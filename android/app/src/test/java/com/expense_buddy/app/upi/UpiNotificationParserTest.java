@@ -17,6 +17,11 @@ public class UpiNotificationParserTest {
     private static final String BHIM = "in.org.npci.upiapp";
     private static final String CRED = "com.dreamplug.androidapp";
     private static final String AMAZON = "in.amazon.mShop.android.shopping";
+    private static final String GMAIL = "com.google.android.gm";
+    private static final String OUTLOOK = "com.microsoft.office.outlook";
+    private static final String SAMSUNG_MAIL = "com.samsung.android.email.provider";
+    private static final String YAHOO_MAIL = "com.yahoo.mobile.client.android.mail";
+    private static final String HDFC_APP = "com.hdfcbank.android.now";
 
     @Test
     public void parsesGooglePayMerchantExpense() {
@@ -28,6 +33,8 @@ public class UpiNotificationParserTest {
         assertEquals("Swiggy", res.merchant);
         assertEquals("merchant", res.partyType);
         assertEquals("google_pay", res.upiAppId);
+        assertEquals("upi_app", res.sourceKind);
+        assertEquals("expense|250.50", res.crossSourceKey);
     }
 
     @Test
@@ -100,32 +107,148 @@ public class UpiNotificationParserTest {
     }
 
     @Test
-    public void generatesStableDedupeFingerprintWithinBucket() {
-        long base = 1_700_000_040_000L;
-        UpiNotificationParser.ParsedUpiNotification a =
-                UpiNotificationParser.parse(GPAY, "Google Pay", "Paid ₹100 to Uber", base);
-        UpiNotificationParser.ParsedUpiNotification b =
-                UpiNotificationParser.parse(GPAY, "Google Pay", "Paid ₹100 to Uber", base + 5_000L);
-        UpiNotificationParser.ParsedUpiNotification c =
-                UpiNotificationParser.parse(GPAY, "Google Pay", "Paid ₹100 to Uber", base + 240_000L);
-        assertNotNull(a);
-        assertNotNull(b);
-        assertNotNull(c);
-        assertEquals(a.fingerprint, b.fingerprint);
-        assertNotEquals(a.fingerprint, c.fingerprint);
+    public void parsesVerifiedBankEmailAlertsUnderFiveHundred() {
+        UpiNotificationParser.ParsedUpiNotification hdfc =
+                UpiNotificationParser.parse(
+                        GMAIL,
+                        "HDFC Bank InstaAlerts",
+                        "Rs.120.00 has been debited from account **1234 to VPA tea@okicici CHAI POINT on 01-01-27. Ref 700123456789",
+                        1_700_000_000_000L);
+        assertNotNull(hdfc);
+        assertEquals(120.0, hdfc.amount, 0.001);
+        assertEquals("expense", hdfc.type);
+        assertEquals("CHAI POINT", hdfc.merchant);
+        assertEquals("HDFC Bank Email", hdfc.upiAppLabel);
+        assertEquals("bank_email", hdfc.sourceKind);
+        assertFalse(hdfc.merchant.contains("@"));
+        assertFalse(hdfc.merchant.contains("1234"));
+        assertFalse(hdfc.merchant.contains("700123456789"));
+
+        UpiNotificationParser.ParsedUpiNotification icici =
+                UpiNotificationParser.parse(
+                        GMAIL,
+                        "ICICI Bank",
+                        "Acct XX1234 debited for Rs.85.00; Info: UPI/ZOMATO. Avl Bal INR 12,450.00",
+                        1_700_000_000_000L);
+        assertNotNull(icici);
+        assertEquals(85.0, icici.amount, 0.001);
+        assertEquals("ZOMATO", icici.merchant);
+        assertEquals("ICICI Bank Email", icici.upiAppLabel);
+
+        UpiNotificationParser.ParsedUpiNotification axis =
+                UpiNotificationParser.parse(
+                        OUTLOOK,
+                        "Axis Bank",
+                        "Your A/c XX5678 is debited by INR 45.00. Info: UPI/P2M/700123456789/SWIGGY",
+                        1_700_000_000_000L);
+        assertNotNull(axis);
+        assertEquals(45.0, axis.amount, 0.001);
+        assertEquals("SWIGGY", axis.merchant);
+        assertEquals("merchant", axis.partyType);
+
+        UpiNotificationParser.ParsedUpiNotification sbi =
+                UpiNotificationParser.parse(
+                        SAMSUNG_MAIL,
+                        "SBI Alert",
+                        "Your A/c XX1234 is debited by Rs.250.00 on 01Jan27 trf to RAHUL SHARMA Refno 700123456789",
+                        1_700_000_000_000L);
+        assertNotNull(sbi);
+        assertEquals(250.0, sbi.amount, 0.001);
+        assertEquals("RAHUL SHARMA", sbi.merchant);
+        assertEquals("person", sbi.partyType);
+
+        UpiNotificationParser.ParsedUpiNotification credit =
+                UpiNotificationParser.parse(
+                        YAHOO_MAIL,
+                        "HDFC Bank InstaAlerts",
+                        "Rs.300.00 has been credited to account **1234 by VPA priya@okaxis PRIYA VERMA on 01-01-27",
+                        1_700_000_000_000L);
+        assertNotNull(credit);
+        assertEquals(300.0, credit.amount, 0.001);
+        assertEquals("income", credit.type);
+        assertEquals("PRIYA VERMA", credit.merchant);
     }
 
     @Test
-    public void supportsAllThirteenAllowlistedApps() {
+    public void parsesBankAppPushNotifications() {
+        UpiNotificationParser.ParsedUpiNotification bankPush =
+                UpiNotificationParser.parse(
+                        HDFC_APP,
+                        "HDFC Bank",
+                        "Rs.180.00 spent on account **1234 at STARBUCKS on 01-01-27",
+                        1_700_000_000_000L);
+        assertNotNull(bankPush);
+        assertEquals(180.0, bankPush.amount, 0.001);
+        assertEquals("expense", bankPush.type);
+        assertEquals("STARBUCKS", bankPush.merchant);
+        assertEquals("bank_app", bankPush.sourceKind);
+        assertEquals("HDFC Bank", bankPush.upiAppLabel);
+    }
+
+    @Test
+    public void rejectsPersonalEmailsStatementsAndBankOtps() {
+        assertNull(UpiNotificationParser.parse(GMAIL, "Rahul Sharma", "Hey, I paid ₹200 for lunch today", 1000L));
+        assertNull(UpiNotificationParser.parse(GMAIL, "Amit", "I went to HDFC Bank and paid ₹200 for coffee", 1000L));
+        assertNull(UpiNotificationParser.parse(GMAIL, "HDFC Bank", "Your monthly e-statement for account **1234 is ready. Total due Rs. 4,500", 1000L));
+        assertNull(UpiNotificationParser.parse(GMAIL, "HDFC Bank InstaAlerts", "Your OTP for INR 250.00 transaction is 654321", 1000L));
+    }
+
+    @Test
+    public void generatesStableDedupeFingerprintAndCrossSourceKey() {
+        long base = 1_700_000_040_000L;
+        UpiNotificationParser.ParsedUpiNotification a =
+                UpiNotificationParser.parse(GPAY, "Google Pay", "Paid ₹250 to Swiggy", base);
+        UpiNotificationParser.ParsedUpiNotification b =
+                UpiNotificationParser.parse(GPAY, "Google Pay", "Paid ₹250 to Swiggy", base + 5_000L);
+        UpiNotificationParser.ParsedUpiNotification c =
+                UpiNotificationParser.parse(GPAY, "Google Pay", "Paid ₹250 to Swiggy", base + 240_000L);
+        UpiNotificationParser.ParsedUpiNotification email =
+                UpiNotificationParser.parse(
+                        GMAIL,
+                        "HDFC Bank InstaAlerts",
+                        "Rs.250.00 debited from account **1234 to VPA swiggy@axisbank SWIGGY on 01-01-27",
+                        base + 10_000L);
+        assertNotNull(a);
+        assertNotNull(b);
+        assertNotNull(c);
+        assertNotNull(email);
+        assertEquals(a.fingerprint, b.fingerprint);
+        assertNotEquals(a.fingerprint, c.fingerprint);
+        assertEquals(a.crossSourceKey, email.crossSourceKey);
+        assertNotEquals(a.sourceKind, email.sourceKind);
+    }
+
+    @Test
+    public void supportsAllAllowlistsAndDefaultsToTopThreeUpiApps() {
         assertEquals(13, UpiAppRegistry.getAll().size());
+        assertEquals(3, UpiAppRegistry.getDefaultPackages().size());
+        assertTrue(UpiAppRegistry.getDefaultPackages().contains(GPAY));
+        assertTrue(UpiAppRegistry.getDefaultPackages().contains(PHONEPE));
+        assertTrue(UpiAppRegistry.getDefaultPackages().contains(PAYTM));
+        assertFalse(UpiAppRegistry.getDefaultPackages().contains(BHIM));
+        assertFalse(UpiAppRegistry.getDefaultPackages().contains(CRED));
+        assertEquals(19, UpiAppRegistry.getAllBankApps().size());
+        assertEquals(4, UpiAppRegistry.getAllEmailApps().size());
+        assertTrue(UpiAppRegistry.isBankApp(HDFC_APP));
+        assertTrue(UpiAppRegistry.isEmailApp(GMAIL));
         assertFalse(UpiAppRegistry.isAllowlisted("com.whatsapp"));
         assertFalse(UpiAppRegistry.isAllowlisted("com.google.android.apps.messaging"));
-        assertTrue(UpiAppRegistry.isAllowlisted("com.naviapp"));
-        assertTrue(UpiAppRegistry.isAllowlisted("money.super.payments"));
-        assertTrue(UpiAppRegistry.isAllowlisted("com.mobikwik_new"));
-        assertTrue(UpiAppRegistry.isAllowlisted("money.jupiter"));
-        assertTrue(UpiAppRegistry.isAllowlisted("com.epifi.paisa"));
-        assertTrue(UpiAppRegistry.isAllowlisted("indwin.c3.shareapp"));
-        assertTrue(UpiAppRegistry.isAllowlisted("com.fampay.in"));
+        assertFalse(UpiAppRegistry.isBankApp("com.whatsapp"));
+        assertFalse(UpiAppRegistry.isEmailApp("com.whatsapp"));
+    }
+
+    @Test
+    public void parsesSmallTransactionsUnderOrEqualFiveHundred() {
+        UpiNotificationParser.ParsedUpiNotification small =
+                UpiNotificationParser.parse(GPAY, "Google Pay", "Paid ₹25 to Chai Point", 1_700_000_000_000L);
+        assertNotNull(small);
+        assertEquals(25.0, small.amount, 0.001);
+        assertEquals("expense", small.type);
+
+        UpiNotificationParser.ParsedUpiNotification boundary =
+                UpiNotificationParser.parse(PHONEPE, "PhonePe", "Paid ₹500 to Swiggy", 1_700_000_000_000L);
+        assertNotNull(boundary);
+        assertEquals(500.0, boundary.amount, 0.001);
+        assertEquals("expense", boundary.type);
     }
 }

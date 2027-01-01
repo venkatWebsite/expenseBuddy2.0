@@ -62,6 +62,8 @@ public class UpiTrackerPlugin extends Plugin {
         result.put("permissionGranted", isNotificationAccessGranted(context));
         result.put("enabled", UpiStore.isEnabled(context));
         result.put("trackIncome", UpiStore.isTrackIncome(context));
+        result.put("trackBankApps", UpiStore.isTrackBankApps(context));
+        result.put("trackBankEmails", UpiStore.isTrackBankEmails(context));
         result.put("pendingCount", UpiStore.getPendingCount(context));
 
         JSArray packages = new JSArray();
@@ -96,6 +98,14 @@ public class UpiTrackerPlugin extends Plugin {
         Boolean trackIncome = call.getBoolean("trackIncome");
         if (trackIncome != null) {
             UpiStore.setTrackIncome(context, trackIncome);
+        }
+        Boolean trackBankApps = call.getBoolean("trackBankApps");
+        if (trackBankApps != null) {
+            UpiStore.setTrackBankApps(context, trackBankApps);
+        }
+        Boolean trackBankEmails = call.getBoolean("trackBankEmails");
+        if (trackBankEmails != null) {
+            UpiStore.setTrackBankEmails(context, trackBankEmails);
         }
         JSArray packagesArg = call.getArray("enabledPackages");
         if (packagesArg != null) {

@@ -266,6 +266,43 @@ export default function UpiLogo({ appId, size = 28, className }: UpiLogoProps) {
         </svg>
       );
 
+    case "bank_email":
+      return (
+        <svg
+          width={s}
+          height={s}
+          viewBox="0 0 32 32"
+          fill="none"
+          aria-label="Bank Email logo"
+          className={cn("shrink-0 rounded-lg", className)}
+        >
+          <rect width="32" height="32" rx="8" fill="#0F766E" />
+          <rect x="6" y="9" width="20" height="14" rx="2.5" stroke="#FFFFFF" strokeWidth="2" />
+          <path d="M6.8 10.5 16 17.2l9.2-6.7" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="24" cy="22.5" r="4.5" fill="#10B981" stroke="#FFFFFF" strokeWidth="1.2" />
+          <path d="M22.2 22.5l1.2 1.2 2.4-2.4" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case "bank_app":
+      return (
+        <svg
+          width={s}
+          height={s}
+          viewBox="0 0 32 32"
+          fill="none"
+          aria-label="Bank App logo"
+          className={cn("shrink-0 rounded-lg", className)}
+        >
+          <rect width="32" height="32" rx="8" fill="#1E3A8A" />
+          <path d="M7 12.5 16 7l9 5.5H7Z" fill="#FFFFFF" />
+          <rect x="9" y="14.5" width="2.4" height="7" rx="0.6" fill="#FFFFFF" />
+          <rect x="14.8" y="14.5" width="2.4" height="7" rx="0.6" fill="#FFFFFF" />
+          <rect x="20.6" y="14.5" width="2.4" height="7" rx="0.6" fill="#FFFFFF" />
+          <rect x="7" y="22.5" width="18" height="2.4" rx="0.8" fill="#93C5FD" />
+        </svg>
+      );
+
     default:
       return (
         <svg

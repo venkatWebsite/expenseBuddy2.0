@@ -16,7 +16,8 @@ interface UpiConsentDialogProps {
 
 /**
  * Google Play Prominent Disclosure & Consent modal displayed inside Expense Buddy
- * before requesting Android Notification Access for optional UPI tracking.
+ * before requesting Android Notification Access for optional UPI, bank app, and
+ * verified bank email alert tracking.
  */
 export default function UpiConsentDialog({
   open,
@@ -31,12 +32,12 @@ export default function UpiConsentDialog({
             <ShieldCheck className="w-6 h-6" />
           </div>
           <DialogTitle className="text-lg font-bold font-heading leading-snug">
-            Enable Optional UPI Payment Tracking
+            Enable Optional Payment Tracking
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
-            To automatically detect your merchant and peer-to-peer UPI payments in real time,
-            Expense Buddy asks for Android <strong>Notification Access</strong>. This feature is
-            100% optional and stays completely on your device.
+            To automatically detect merchant and peer-to-peer payments (including transactions under
+            ₹500), Expense Buddy asks for Android <strong>Notification Access</strong>. This feature
+            is 100% optional and stays completely on your device.
           </DialogDescription>
         </DialogHeader>
 
@@ -47,9 +48,10 @@ export default function UpiConsentDialog({
               What Expense Buddy reads
             </p>
             <p className="text-muted-foreground leading-relaxed pl-5">
-              Only payment confirmation notifications from the dedicated UPI apps you enable
-              (such as Google Pay, PhonePe, Paytm, BHIM, CRED, and Amazon Pay) to extract the
-              amount, direction, and merchant/peer name.
+              Payment alerts from the UPI apps you enable (Google Pay, PhonePe, and Paytm by
+              default, plus optional others). Only if you separately switch them ON, Expense Buddy
+              also reads Indian bank app alerts and verified bank-sender transaction alert emails
+              to capture payments ≤ ₹500 when bank SMS alerts stop.
             </p>
           </div>
 
@@ -59,9 +61,9 @@ export default function UpiConsentDialog({
               What is never accessed or uploaded
             </p>
             <ul className="text-muted-foreground space-y-1 pl-5 list-disc leading-relaxed">
-              <li>No SMS inbox, no bank logins, no Accessibility access</li>
-              <li>No WhatsApp, email, or personal chat notifications</li>
-              <li>OTPs, PINs, VPAs, account numbers &amp; UTRs are blocked/stripped</li>
+              <li>No SMS inbox (READ_SMS), no bank logins, no Accessibility access</li>
+              <li>No WhatsApp, Telegram, or personal chat notifications</li>
+              <li>Personal emails, statements, OTPs, PINs, VPAs, account numbers &amp; UTRs are dropped/stripped in memory</li>
               <li>Zero notification text is ever saved or sent to any server</li>
             </ul>
           </div>

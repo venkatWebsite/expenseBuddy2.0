@@ -42,6 +42,18 @@ public class UpiNotificationListenerService extends NotificationListenerService 
                 ? bigTextSeq.toString()
                 : (textSeq != null ? textSeq.toString() : "");
 
+        if (body.trim().length() < 8) {
+            CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+            if (lines != null && lines.length > 0) {
+                for (int i = lines.length - 1; i >= 0; i--) {
+                    if (lines[i] != null && lines[i].length() > 0) {
+                        body = lines[i].toString();
+                        break;
+                    }
+                }
+            }
+        }
+
         long postTime = sbn.getPostTime() > 0 ? sbn.getPostTime() : System.currentTimeMillis();
 
         // Parse strictly in memory; raw title/body are immediately discarded and never logged
@@ -51,7 +63,12 @@ public class UpiNotificationListenerService extends NotificationListenerService 
         if (parsed == null) return;
         if ("income".equals(parsed.type) && !UpiStore.isTrackIncome(this)) return;
 
-        if (UpiStore.isDuplicateAndRecord(this, parsed.fingerprint, System.currentTimeMillis())) {
+        if (UpiStore.isDuplicateAndRecord(
+                this,
+                parsed.fingerprint,
+                parsed.crossSourceKey,
+                parsed.sourceKind,
+                System.currentTimeMillis())) {
             return;
         }
 

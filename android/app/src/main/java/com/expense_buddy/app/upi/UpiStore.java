@@ -9,15 +9,17 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Private on-device store (MODE_PRIVATE, allowBackup=false) for optional UPI tracking settings
- * and the bounded FIFO queue of sanitized detected transactions. Raw notification text is never
- * written to disk.
+ * Private on-device store (MODE_PRIVATE, allowBackup=false) for optional UPI, Bank App, and
+ * Bank Email alert tracking settings plus a bounded FIFO queue of sanitized transactions.
+ * Raw notification text is never written to disk.
  */
 public final class UpiStore {
 
     private static final String PREFS_NAME = "expense_buddy_upi_prefs";
     private static final String KEY_ENABLED = "enabled";
     private static final String KEY_TRACK_INCOME = "track_income";
+    private static final String KEY_TRACK_BANK_APPS = "track_bank_apps";
+    private static final String KEY_TRACK_BANK_EMAILS = "track_bank_emails";
     private static final String KEY_ENABLED_PACKAGES = "enabled_packages";
     private static final String KEY_PENDING_QUEUE = "pending_queue";
     private static final String KEY_RECENT_FINGERPRINTS = "recent_fingerprints";
@@ -25,6 +27,7 @@ public final class UpiStore {
     private static final int MAX_QUEUE_SIZE = 100;
     private static final int MAX_FINGERPRINTS = 100;
     private static final long FINGERPRINT_TTL_MS = 5 * 60 * 1000L; // 5 minutes
+    private static final long CROSS_SOURCE_WINDOW_MS = 2 * 60 * 1000L; // 2 minutes
 
     private UpiStore() {}
 
@@ -52,10 +55,26 @@ public final class UpiStore {
         prefs(context).edit().putBoolean(KEY_TRACK_INCOME, trackIncome).apply();
     }
 
+    public static synchronized boolean isTrackBankApps(Context context) {
+        return prefs(context).getBoolean(KEY_TRACK_BANK_APPS, false);
+    }
+
+    public static synchronized void setTrackBankApps(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_TRACK_BANK_APPS, enabled).apply();
+    }
+
+    public static synchronized boolean isTrackBankEmails(Context context) {
+        return prefs(context).getBoolean(KEY_TRACK_BANK_EMAILS, false);
+    }
+
+    public static synchronized void setTrackBankEmails(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_TRACK_BANK_EMAILS, enabled).apply();
+    }
+
     public static synchronized Set<String> getEnabledPackages(Context context) {
         Set<String> stored = prefs(context).getStringSet(KEY_ENABLED_PACKAGES, null);
         if (stored == null) {
-            return new HashSet<>(UpiAppRegistry.getAll().keySet());
+            return new HashSet<>(UpiAppRegistry.getDefaultPackages());
         }
         Set<String> filtered = new HashSet<>();
         for (String pkg : stored) {
@@ -79,12 +98,33 @@ public final class UpiStore {
     }
 
     public static synchronized boolean isPackageAllowed(Context context, String packageName) {
-        if (!UpiAppRegistry.isAllowlisted(packageName)) return false;
-        return getEnabledPackages(context).contains(packageName);
+        if (UpiAppRegistry.isAllowlisted(packageName)) {
+            return getEnabledPackages(context).contains(packageName);
+        }
+        if (UpiAppRegistry.isBankApp(packageName)) {
+            return isTrackBankApps(context);
+        }
+        if (UpiAppRegistry.isEmailApp(packageName)) {
+            return isTrackBankEmails(context);
+        }
+        return false;
     }
 
-    public static synchronized boolean isDuplicateAndRecord(Context context, String fingerprint, long nowMs) {
+    public static synchronized boolean isDuplicateAndRecord(
+            Context context, String fingerprint, long nowMs) {
+        return isDuplicateAndRecord(context, fingerprint, "", "upi_app", nowMs);
+    }
+
+    public static synchronized boolean isDuplicateAndRecord(
+            Context context,
+            String fingerprint,
+            String crossSourceKey,
+            String sourceKind,
+            long nowMs) {
         if (fingerprint == null || fingerprint.isEmpty()) return false;
+        String safeCrossKey = crossSourceKey == null ? "" : crossSourceKey;
+        String safeSourceKind = sourceKind == null ? "upi_app" : sourceKind;
+
         SharedPreferences sp = prefs(context);
         JSONArray existing;
         try {
@@ -102,8 +142,18 @@ public final class UpiStore {
             if (entry == null) continue;
             long ts = entry.optLong("t", 0);
             String fp = entry.optString("f", "");
+            String ck = entry.optString("c", "");
+            String src = entry.optString("s", "");
+
             if (ts >= cutoff && !fp.isEmpty()) {
                 if (fp.equals(fingerprint)) {
+                    found = true;
+                } else if (!safeCrossKey.isEmpty()
+                        && !ck.isEmpty()
+                        && !src.isEmpty()
+                        && !src.equals(safeSourceKind)
+                        && ck.equals(safeCrossKey)
+                        && Math.abs(nowMs - ts) <= CROSS_SOURCE_WINDOW_MS) {
                     found = true;
                 }
                 fresh.put(entry);
@@ -117,6 +167,8 @@ public final class UpiStore {
         JSONObject item = new JSONObject();
         try {
             item.put("f", fingerprint);
+            item.put("c", safeCrossKey);
+            item.put("s", safeSourceKind);
             item.put("t", nowMs);
             fresh.put(item);
         } catch (JSONException ignored) {
@@ -143,10 +195,21 @@ public final class UpiStore {
             queue = new JSONArray();
         }
 
-        // Prevent duplicate queue insertion
+        // Prevent duplicate queue insertion (exact or cross-source within 2 minutes)
         for (int i = 0; i < queue.length(); i++) {
             JSONObject existing = queue.optJSONObject(i);
-            if (existing != null && parsed.fingerprint.equals(existing.optString("fingerprint", ""))) {
+            if (existing == null) continue;
+            if (parsed.fingerprint.equals(existing.optString("fingerprint", ""))) {
+                return;
+            }
+            String existingCross = existing.optString("crossSourceKey", "");
+            String existingSrc = existing.optString("sourceKind", "");
+            long existingTs = existing.optLong("timestamp", 0);
+            if (!parsed.crossSourceKey.isEmpty()
+                    && existingCross.equals(parsed.crossSourceKey)
+                    && !existingSrc.isEmpty()
+                    && !existingSrc.equals(parsed.sourceKind)
+                    && Math.abs(parsed.timestamp - existingTs) <= CROSS_SOURCE_WINDOW_MS) {
                 return;
             }
         }
@@ -202,8 +265,10 @@ public final class UpiStore {
             obj.put("upiAppId", parsed.upiAppId);
             obj.put("upiAppLabel", parsed.upiAppLabel);
             obj.put("upiPackage", parsed.upiPackage);
+            obj.put("sourceKind", parsed.sourceKind);
             obj.put("timestamp", parsed.timestamp);
             obj.put("fingerprint", parsed.fingerprint);
+            obj.put("crossSourceKey", parsed.crossSourceKey);
             return obj;
         } catch (JSONException e) {
             return null;

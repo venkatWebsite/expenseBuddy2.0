@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Privacy Policy — Expense Buddy</title>
-    <meta name="description" content="Privacy Policy and Security Practices for Expense Buddy v2.2.0 (Android &amp; Web)." />
+    <meta name="description" content="Privacy Policy and Security Practices for Expense Buddy v2.2.1 (Android &amp; Web)." />
     <style>
       :root {
         color-scheme: light dark;
@@ -95,7 +95,7 @@
   </head>
   <body>
     <main class="card">
-      <span class="badge">Expense Buddy v2.2.0</span>
+      <span class="badge">Expense Buddy v2.2.1</span>
       <h1>Privacy Policy for Expense Buddy</h1>
       <p class="updated">Effective date: January 1, 2027 · Package ID: <code>com.expense_buddy.app</code></p>
 
@@ -118,17 +118,20 @@
         <li>Expense Buddy does <strong>not</strong> request <code>READ_SMS</code>, <code>RECEIVE_SMS</code>, <code>AccessibilityService</code>, <code>QUERY_ALL_PACKAGES</code>, contacts, location, camera, or microphone permissions.</li>
       </ul>
 
-      <h2>2. Optional Real-Time UPI Notification Tracking (Android Only)</h2>
+      <h2>2. Optional Real-Time Payment Notification Tracking (Android Only)</h2>
       <p>
         Expense Buddy includes an <strong>optional, strictly opt-in</strong> feature that can detect
-        completed merchant and peer-to-peer UPI payment notifications in real time on Android using
-        Android's standard <code>NotificationListenerService</code> API:
+        completed merchant and peer-to-peer payment notifications (including transactions of
+        <strong>₹500 or less</strong>) in real time on Android using Android's standard
+        <code>NotificationListenerService</code> API:
       </p>
       <ul>
         <li><strong>Off by default &amp; prominent disclosure:</strong> Tracking requires both your explicit in-app consent and granting Android Notification Access manually in system Settings. You can disable it or revoke access at any time.</li>
-        <li><strong>13 dedicated UPI apps only:</strong> Processing is restricted to an immutable allowlist of payment apps you toggle on: Google Pay, PhonePe, Paytm, BHIM, CRED, Amazon Pay (payment alerts only; shipping alerts are ignored), Navi, Super.money, MobiKwik, Jupiter, Fi Money, Slice, and FamApp.</li>
-        <li><strong>No SMS or personal chats:</strong> Notifications from SMS apps, WhatsApp, Telegram, email, or any non-allowlisted app are dropped immediately in memory without being inspected, logged, or stored.</li>
-        <li><strong>On-device parsing &amp; PII redaction:</strong> Any notification containing OTPs, PINs, MPINs, CVVs, login codes, collect requests, failed alerts, or promotional offers is discarded before extraction. Balance clauses (e.g., <em>Avl Bal</em>), UPI IDs/VPAs, 10+ digit phone/account/UTR numbers, and masked account suffixes are stripped in memory. Raw notification text is never saved, logged, or transmitted off your device.</li>
+        <li><strong>UPI Apps (top 3 enabled by default, 10 optional):</strong> By default, only Google Pay, PhonePe, and Paytm are selected. You may optionally expand and enable BHIM, CRED, Amazon Pay (payment alerts only; shipping alerts are ignored), Navi, Super.money, MobiKwik, Jupiter, Fi Money, Slice, and FamApp.</li>
+        <li><strong>Optional Bank App Alerts (off by default):</strong> To catch silent payments ≤ ₹500 under January 2027 RBI SMS rules, you may separately opt in to push notifications from 14 major Indian bank apps (HDFC Bank, ICICI Bank, SBI, Axis Bank, Kotak Bank / 811, IDFC FIRST Bank, IndusInd Bank, Canara Bank, Bank of Baroda, PNB, Federal Bank, YES Bank, AU Bank, and RBL Bank).</li>
+        <li><strong>Optional Bank Email Alerts (off by default):</strong> Because RBI continues to mandate bank email alerts for every transaction including ≤ ₹500, you may separately opt in to alert notifications from Gmail, Outlook, Samsung Email, or Yahoo Mail. Every email notification is gated strictly in memory against <strong>both</strong> a verified Indian bank sender/domain and banking transaction context — all personal emails, newsletters, statements, and non-bank emails are dropped immediately in RAM without ever being saved, logged, or transmitted.</li>
+        <li><strong>No SMS or personal chats:</strong> Notifications from SMS apps, WhatsApp, Telegram, or any non-allowlisted app are dropped immediately in memory without being inspected, logged, or stored.</li>
+        <li><strong>On-device parsing, PII redaction &amp; cross-source dedupe:</strong> Any notification containing OTPs, PINs, MPINs, CVVs, login codes, collect requests, failed alerts, statements, due-date reminders, or promotional offers is discarded before extraction. Balance clauses (e.g., <em>Avl Bal</em>), UPI IDs/VPAs, 10+ digit phone/account/UTR numbers, and masked account suffixes (e.g., <code>**1234</code>, <code>XX5678</code>) are stripped in memory. Raw notification text is never saved, logged, or sent off your device. Duplicate alerts across UPI apps, bank apps, and bank emails with the same type and amount within 2 minutes are automatically deduplicated.</li>
         <li><strong>Review control:</strong> By default, detected payments enter an on-device Review Inbox for your approval (with an optional Auto-Save toggle and optional Expenses-Only toggle).</li>
       </ul>
 
@@ -156,7 +159,7 @@
         month or all time), the file is generated <strong>directly on your device</strong>. On
         Android, the file is placed in temporary app cache and handed to the system Share/Save sheet
         so you control where it is stored or shared. CSV exports include a <code>Source</code> column
-        indicating Manual vs. UPI entries. Expense Buddy does not request broad external storage permissions.
+        indicating Manual, UPI, Bank App, or Bank Email entries. Expense Buddy does not request broad external storage permissions.
       </p>
 
       <h2>6. Security Measures</h2>

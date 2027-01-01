@@ -5,16 +5,24 @@ import {
   getTransactions,
   saveTransaction,
 } from "./storage";
-import { UPI_APPS, type UpiAppId } from "./upi-parser";
+import {
+  UPI_APPS,
+  type AlertSourceId,
+  type AlertSourceKind,
+  type UpiAppId,
+} from "./upi-parser";
 import type { Transaction } from "./mock-data";
 import { generateId } from "./utils";
 
 export const UPI_UPDATED_EVENT = "expense-buddy:upi-updated";
+const CROSS_SOURCE_WINDOW_MS = 120_000;
 
 export interface UpiSettings {
   enabled: boolean;
   autoSave: boolean;
   trackIncome: boolean;
+  trackBankApps: boolean;
+  trackBankEmails: boolean;
   enabledAppIds: UpiAppId[];
   consentAcceptedAt?: string;
 }
@@ -28,17 +36,23 @@ export interface PendingUpiTransaction {
   category: string;
   icon: string;
   color: string;
-  upiAppId: UpiAppId;
+  upiAppId: AlertSourceId;
   upiApp: string;
+  sourceKind?: AlertSourceKind;
   date: string; // ISO string
   fingerprint: string;
+  crossSourceKey?: string;
 }
+
+export const DEFAULT_ENABLED_UPI_APP_IDS: UpiAppId[] = ["google_pay", "phonepe", "paytm"];
 
 export const DEFAULT_UPI_SETTINGS: UpiSettings = {
   enabled: false,
   autoSave: false, // Review Inbox by default
   trackIncome: true,
-  enabledAppIds: UPI_APPS.map((a) => a.id),
+  trackBankApps: false, // Strictly opt-in fallback
+  trackBankEmails: false, // Strictly opt-in RBI <= ₹500 fallback
+  enabledAppIds: [...DEFAULT_ENABLED_UPI_APP_IDS],
 };
 
 const ALL_VALID_APP_IDS = new Set<UpiAppId>(UPI_APPS.map((a) => a.id));
@@ -63,15 +77,22 @@ export function getUpiSettings(): UpiSettings {
     localStorage.getItem(UPI_SETTINGS_KEY),
     null,
   );
-  if (!parsed) return { ...DEFAULT_UPI_SETTINGS };
+  if (!parsed) {
+    return {
+      ...DEFAULT_UPI_SETTINGS,
+      enabledAppIds: [...DEFAULT_ENABLED_UPI_APP_IDS],
+    };
+  }
   const validIds = Array.isArray(parsed.enabledAppIds)
     ? parsed.enabledAppIds.filter((id): id is UpiAppId => ALL_VALID_APP_IDS.has(id as UpiAppId))
-    : DEFAULT_UPI_SETTINGS.enabledAppIds;
+    : [...DEFAULT_ENABLED_UPI_APP_IDS];
 
   return {
     enabled: Boolean(parsed.enabled),
     autoSave: Boolean(parsed.autoSave),
     trackIncome: parsed.trackIncome ?? true,
+    trackBankApps: Boolean(parsed.trackBankApps),
+    trackBankEmails: Boolean(parsed.trackBankEmails),
     enabledAppIds: validIds,
     consentAcceptedAt:
       typeof parsed.consentAcceptedAt === "string" ? parsed.consentAcceptedAt : undefined,
@@ -101,6 +122,52 @@ function savePendingDrafts(drafts: PendingUpiTransaction[]) {
   emitUpiUpdated();
 }
 
+export function hasCrossSourceDuplicate(candidate: {
+  type: "expense" | "income";
+  amount: number;
+  upiAppId: string;
+  sourceKind?: AlertSourceKind;
+  timestamp: number;
+  crossSourceKey?: string;
+}): boolean {
+  const crossKey = candidate.crossSourceKey || `${candidate.type}|${candidate.amount.toFixed(2)}`;
+
+  const existingDrafts = getPendingUpiDrafts();
+  for (const d of existingDrafts) {
+    const dCross = d.crossSourceKey || `${d.type}|${d.amount.toFixed(2)}`;
+    const dTime = new Date(d.date).getTime();
+    const diffSource =
+      Boolean(candidate.sourceKind && d.sourceKind && candidate.sourceKind !== d.sourceKind) ||
+      d.upiAppId !== candidate.upiAppId;
+    if (
+      diffSource &&
+      dCross === crossKey &&
+      Number.isFinite(dTime) &&
+      Math.abs(candidate.timestamp - dTime) <= CROSS_SOURCE_WINDOW_MS
+    ) {
+      return true;
+    }
+  }
+
+  const existingTransactions = getTransactions();
+  for (const t of existingTransactions) {
+    if (t.source !== "upi") continue;
+    const tCross = `${t.type}|${t.amount.toFixed(2)}`;
+    const tTime = new Date(t.date).getTime();
+    const diffSource = t.upiAppId !== candidate.upiAppId;
+    if (
+      diffSource &&
+      tCross === crossKey &&
+      Number.isFinite(tTime) &&
+      Math.abs(candidate.timestamp - tTime) <= CROSS_SOURCE_WINDOW_MS
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function enqueuePendingUpiDraft(
   draft: Omit<PendingUpiTransaction, "id">,
 ): { added: boolean; draft?: PendingUpiTransaction } {
@@ -110,6 +177,20 @@ export function enqueuePendingUpiDraft(
   }
   const existingTransactions = getTransactions();
   if (existingTransactions.some((t) => t.upiFingerprint === draft.fingerprint)) {
+    return { added: false };
+  }
+  const ts = new Date(draft.date).getTime();
+  if (
+    Number.isFinite(ts) &&
+    hasCrossSourceDuplicate({
+      type: draft.type,
+      amount: draft.amount,
+      upiAppId: draft.upiAppId,
+      sourceKind: draft.sourceKind,
+      timestamp: ts,
+      crossSourceKey: draft.crossSourceKey,
+    })
+  ) {
     return { added: false };
   }
   const item: PendingUpiTransaction = { ...draft, id: generateId() };

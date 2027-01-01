@@ -53,7 +53,13 @@ export function buildTransactionsCsv(transactions: Transaction[]): string {
     escapeCsvCell(t.category),
     escapeCsvCell(t.amount.toFixed(2)),
     escapeCsvCell(t.note || ""),
-    escapeCsvCell(t.source === "upi" ? `UPI (${t.upiApp || "UPI"})` : "Manual"),
+    escapeCsvCell(
+      t.source === "upi"
+        ? t.upiAppId === "bank_email" || t.upiAppId === "bank_app"
+          ? t.upiApp || "Bank Alert"
+          : `UPI (${t.upiApp || "UPI"})`
+        : "Manual",
+    ),
   ]);
   // Prefix UTF-8 BOM so Excel/Sheets display currency symbols & Unicode cleanly
   return "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");

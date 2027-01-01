@@ -8,15 +8,20 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Pure-Java stateless parser for UPI payment notifications (both merchant and peer-to-peer).
+ * Pure-Java stateless parser for:
+ * - Dedicated UPI app payment notifications (merchant & peer-to-peer).
+ * - Opt-in Indian bank app transaction alerts (RBI <= ₹500 fallback).
+ * - Opt-in bank alert emails from verified Indian banks (personal emails dropped immediately).
+ *
  * Uses only java.* APIs so it can be unit-tested directly on the JVM without Android mocks.
  *
  * Security guarantees:
- * - Rejects OTP/PIN/security/login alerts immediately before extraction.
- * - Rejects failed, declined, pending collect requests, mandates, and promotional notifications.
- * - Strips balance clauses (Avl Bal / Available Balance) so balances are never logged as spends.
- * - Redacts VPAs, 10+ digit phone/account/UTR numbers, and bank account suffixes from counterparty text.
- * - Never stores or returns the raw notification text.
+ * - Rejects OTP/PIN/security/login alerts, statements, due-date reminders, and marketing emails.
+ * - Drops any email notification not matching BOTH a verified Indian bank sender/name AND
+ *   banking transaction context.
+ * - Strips balance clauses, VPAs, 10+ digit phone/account/UTR numbers, and masked account suffixes
+ *   BEFORE counterparty extraction.
+ * - Never stores or returns raw notification text.
  */
 public final class UpiNotificationParser {
 
@@ -25,11 +30,13 @@ public final class UpiNotificationParser {
         public final String type; // "expense" or "income"
         public final String merchant; // sanitized merchant or peer name
         public final String partyType; // "merchant" or "person"
-        public final String upiAppId;
-        public final String upiAppLabel;
+        public final String upiAppId; // upi app id, "bank_app", or "bank_email"
+        public final String upiAppLabel; // display label e.g. "Google Pay", "HDFC Bank Email"
         public final String upiPackage;
+        public final String sourceKind; // "upi_app", "bank_app", or "bank_email"
         public final long timestamp;
         public final String fingerprint;
+        public final String crossSourceKey; // "<type>|<amount>" for cross-source 2-min dedupe
 
         public ParsedUpiNotification(
                 double amount,
@@ -41,6 +48,32 @@ public final class UpiNotificationParser {
                 String upiPackage,
                 long timestamp,
                 String fingerprint) {
+            this(
+                    amount,
+                    type,
+                    merchant,
+                    partyType,
+                    upiAppId,
+                    upiAppLabel,
+                    upiPackage,
+                    "upi_app",
+                    timestamp,
+                    fingerprint,
+                    String.format(Locale.US, "%s|%.2f", type, amount));
+        }
+
+        public ParsedUpiNotification(
+                double amount,
+                String type,
+                String merchant,
+                String partyType,
+                String upiAppId,
+                String upiAppLabel,
+                String upiPackage,
+                String sourceKind,
+                long timestamp,
+                String fingerprint,
+                String crossSourceKey) {
             this.amount = amount;
             this.type = type;
             this.merchant = merchant;
@@ -48,8 +81,10 @@ public final class UpiNotificationParser {
             this.upiAppId = upiAppId;
             this.upiAppLabel = upiAppLabel;
             this.upiPackage = upiPackage;
+            this.sourceKind = sourceKind;
             this.timestamp = timestamp;
             this.fingerprint = fingerprint;
+            this.crossSourceKey = crossSourceKey;
         }
     }
 
@@ -61,8 +96,15 @@ public final class UpiNotificationParser {
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern NON_TRANSACTION_PATTERN = Pattern.compile(
-            "\\b(failed|declined|unsuccessful|rejected|expired|cancelled|canceled|requested|requesting|collect\\s*request|pay\\s*request|cashback\\s*offer|scratch\\s*card|win\\s*up\\s*to|get\\s*up\\s*to|earn\\s*cashback|win\\s*cashback|offer|voucher|coupon|reminder|due\\s*soon|autopay\\s*setup|mandate\\s*created|pending\\s*approval)\\b",
+            "\\b(failed|declined|unsuccessful|rejected|expired|cancelled|canceled|requested|requesting|collect\\s*request|pay\\s*request|cashback\\s*offer|scratch\\s*card|win\\s*up\\s*to|get\\s*up\\s*to|earn\\s*cashback|win\\s*cashback|offer|voucher|coupon|reminder|due\\s*soon|autopay\\s*setup|mandate\\s*created|pending\\s*approval|statement\\s*(is\\s*)?ready|e-?statement|monthly\\s*statement|bill\\s*(is\\s*)?generated|minimum\\s*due|total\\s*due|payment\\s*due|due\\s*date|credit\\s*limit|pre-?approved|loan\\s*offer|apply\\s*now|kyc\\s*(update|pending|reminder)|emi\\s*reminder|unsubscribe)\\b",
             Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern VERIFIED_BANK_ALERT_PATTERN = Pattern.compile(
+            "(?:hdfc\\s*bank|hdfcbank|hdfc\\.bank\\.in|instaalerts?|icici\\s*bank|icicibank|state\\s*bank\\s*of\\s*india|\\bsbi\\b|sbi\\.co\\.in|axis\\s*bank|axisbank|kotak(?:\\s*mahindra)?\\s*bank|kotak\\s*811|kotak\\.com|idfc\\s*first|idfcfirstbank|indusind|canara\\s*bank|canarabank|bank\\s*of\\s*baroda|bob\\s*world|bankofbaroda|punjab\\s*national\\s*bank|\\bpnb\\b|pnbindia|federal\\s*bank|federalbank|yes\\s*bank|yesbank|au\\s*(?:small\\s*finance\\s*)?bank|aubank|rbl\\s*bank|rblbank|union\\s*bank|indian\\s*bank|bank\\s*of\\s*india|central\\s*bank|uco\\s*bank|indian\\s*overseas|\\biob\\b|south\\s*indian\\s*bank|karur\\s*vysya|karnataka\\s*bank|city\\s*union\\s*bank|bandhan\\s*bank|standard\\s*chartered|hsbc|dbs\\s*bank|airtel\\s*payments\\s*bank|paytm\\s*payments\\s*bank|india\\s*post\\s*payments\\s*bank|sbi\\s*card|onecard|american\\s*express|amex)",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern BANK_TXN_CONTEXT_PATTERN = Pattern.compile(
+            "(?i)(?:\\b(?:a/c|acct|account|vpa|upi\\s*(?:ref|txn|transaction|id|payment)|info\\s*:|instaalert|transaction\\s*alert|trf\\s+to)\\b|upi/|ending\\s*(?:with|in)?\\s*[x*\\d]+|debited\\s*(?:from|by|for|with)|credited\\s*(?:to|with|by)|card\\s*(?:ending|xx|\\*\\*|no))");
 
     private static final Pattern AMAZON_SHIPPING_PATTERN = Pattern.compile(
             "\\b(shipped|delivered|out\\s*for\\s*delivery|arriving|dispatched|order\\s*confirmed|package|tracking|expected\\s*by)\\b",
@@ -84,40 +126,72 @@ public final class UpiNotificationParser {
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern EXPENSE_PATTERN = Pattern.compile(
-            "\\b(paid|sent|debited|spent|transferred|charged|bill\\s+paid|recharge\\s+successful|payment\\s+of|you\\s+paid|you\\s+sent|money\\s+sent|auto[\\s-]?paid)\\b",
+            "\\b(paid|sent|debited|spent|transferred|charged|bill\\s+paid|recharge\\s+successful|payment\\s+of|you\\s+paid|you\\s+sent|money\\s+sent|auto[\\s-]?paid|trf\\s+to)\\b",
             Pattern.CASE_INSENSITIVE);
+
+    // UPI slash info pattern (ICICI / Axis / HDFC bank alerts like "Info: UPI/P2M/700123456789/SWIGGY" or "UPI/ZOMATO.")
+    private static final Pattern UPI_SLASH_INFO_PATTERN = Pattern.compile(
+            "(?i)\\b(?:info\\s*[:\\-]?\\s*)?upi/(?:(?:p2m|p2p|p2a|dr|cr|[\\d\\s]+)/)*([A-Za-z][A-Za-z0-9 .&'\\-]{1,48}?)(?:\\s+(?:on|via|using|through|ref|utr|upi|avl|bal)\\b|[.;,/!]|$)");
 
     // Counterparty extraction patterns (ordered from most specific to fallback)
     private static final Pattern[] INCOME_PARTY_PATTERNS = new Pattern[] {
             Pattern.compile("^([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)\\s+(?:paid|sent|transferred)\\s+you\\b", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("\\b(?:from|by)\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|to|for|at|ref|utr|upi|in|with|\\.|,|!|\\-)|$)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\b(?:from|by)\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|to|for|at|ref|utr|upi|in|with|\\.|,|!|;|-)|$)", Pattern.CASE_INSENSITIVE),
             Pattern.compile("^([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)\\s+refunded\\b", Pattern.CASE_INSENSITIVE)
     };
 
     private static final Pattern[] EXPENSE_PARTY_PATTERNS = new Pattern[] {
-            Pattern.compile("\\b(?:to|at)\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|from|for|ref|utr|upi|in|with|is|was|successful|completed|\\.|,|!|\\-)|$)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("\\bfor\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|ref|utr|upi|\\.|,|!)|$)", Pattern.CASE_INSENSITIVE)
+            Pattern.compile("\\b(?:to|at)\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|from|for|ref|utr|upi|in|with|is|was|successful|completed|\\.|,|!|;|-)|$)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\bfor\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|ref|utr|upi|\\.|,|!|;)|$)", Pattern.CASE_INSENSITIVE)
     };
 
     // PII redaction patterns
-    private static final Pattern VPA_PATTERN = Pattern.compile("[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+");
+    private static final Pattern VPA_PATTERN = Pattern.compile("(?i)\\b(?:vpa\\s+)?[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+");
     private static final Pattern ACCOUNT_PATTERN = Pattern.compile(
             "(?i)\\b(?:a/c|acct|account)\\s*(?:no\\.?|number)?\\s*[:#-]?\\s*[x*\\d]+\\b");
+    private static final Pattern MASKED_ACCT_PATTERN = Pattern.compile("(?i)(?:\\*{2,}|(?:\\bxx+))\\d{2,6}\\b");
     private static final Pattern UTR_REF_PATTERN = Pattern.compile(
-            "(?i)\\b(?:utr|ref(?:erence)?|txn\\s*id|upi\\s*ref)\\s*[:#-]?\\s*[a-z0-9]+\\b");
+            "(?i)\\b(?:utr|ref(?:erence)?(?:\\s*no\\.?)?|txn\\s*id|upi\\s*ref)\\s*[:#-]?\\s*[a-z0-9]+\\b");
     private static final Pattern LONG_DIGITS_PATTERN = Pattern.compile("\\b\\d{10,}\\b");
     private static final Pattern NON_MEANINGFUL_PARTY_PATTERN = Pattern.compile(
-            "^(?:you|your|account|bank|upi|google\\s*pay|phonepe|paytm|bhim|cred|amazon\\s*pay|money|payment|rs|inr|₹|successful|completed|wallet)$",
+            "^(?:you|your|your\\s+account|your\\s+a\\s+c|account|bank|upi|vpa|google\\s*pay|phonepe|paytm|bhim|cred|amazon\\s*pay|money|payment|rs|inr|₹|successful|completed|wallet|hdfc\\s*bank|icici\\s*bank|sbi|axis\\s*bank|kotak\\s*bank|gmail|outlook|mail|alert|instaalerts|customer|dear\\s+customer)$",
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern MERCHANT_HINT_PATTERN = Pattern.compile(
-            "\\b(pvt|ltd|llp|inc|corp|store|mart|supermarket|grocery|groceries|foods?|restaurant|cafe|coffee|bakery|kitchen|biryani|pizza|burger|hotel|resorts?|pharmacy|medical|chemist|hospital|clinic|diagnostics|labs?|services?|solutions?|technologies|tech|traders|enterprises|motors|fuels?|petrol|diesel|telecom|broadband|electricity|power|gas|water|airlines?|railways?|metro|cabs?|travels?|cinema|cinemas|movies?|theater|theatre|subscription|studios?|swiggy|zomato|blinkit|zepto|instamart|bigbasket|dmart|dominos|kfc|mcdonalds|starbucks|uber|ola|rapido|irctc|makemytrip|goibibo|redbus|amazon|flipkart|myntra|ajio|nykaa|meesho|croma|reliance|tata|jio|airtel|vodafone|bsnl|bescom|netflix|spotify|hotstar|prime|bookmyshow|apollo|pharmeasy|1mg|medplus|cult\\.?fit|cred|bill|recharge)\\b",
+            "\\b(pvt|ltd|llp|inc|corp|store|mart|supermarket|grocery|groceries|foods?|restaurant|cafe|coffee|chai|tea|bakery|kitchen|biryani|pizza|burger|hotel|resorts?|pharmacy|medical|chemist|hospital|clinic|diagnostics|labs?|services?|solutions?|technologies|tech|traders|enterprises|motors|fuels?|petrol|diesel|telecom|broadband|electricity|power|gas|water|airlines?|railways?|metro|cabs?|travels?|cinema|cinemas|movies?|theater|theatre|subscription|studios?|swiggy|zomato|blinkit|zepto|instamart|bigbasket|dmart|dominos|kfc|mcdonalds|starbucks|uber|ola|rapido|irctc|makemytrip|goibibo|redbus|amazon|flipkart|myntra|ajio|nykaa|meesho|croma|reliance|tata|jio|airtel|vodafone|bsnl|bescom|netflix|spotify|hotstar|prime|bookmyshow|apollo|pharmeasy|1mg|medplus|cult\\.?fit|cred|bill|recharge)\\b",
             Pattern.CASE_INSENSITIVE);
+
+    private static final String[][] BANK_NAME_PATTERNS = new String[][] {
+            { "hdfc|instaalert", "HDFC Bank" },
+            { "icici", "ICICI Bank" },
+            { "state\\s*bank\\s*of\\s*india|\\bsbi\\s*card", "SBI Card" },
+            { "state\\s*bank|\\bsbi\\b", "SBI" },
+            { "axis\\s*bank|axisbank", "Axis Bank" },
+            { "kotak", "Kotak Bank" },
+            { "idfc", "IDFC FIRST Bank" },
+            { "indusind", "IndusInd Bank" },
+            { "canara", "Canara Bank" },
+            { "baroda|bob\\s*world", "Bank of Baroda" },
+            { "punjab\\s*national|\\bpnb\\b", "PNB" },
+            { "federal\\s*bank|federalbank", "Federal Bank" },
+            { "yes\\s*bank|yesbank", "YES Bank" },
+            { "au\\s*(?:small\\s*finance\\s*)?bank|aubank", "AU Bank" },
+            { "rbl\\s*bank|rblbank", "RBL Bank" },
+            { "union\\s*bank", "Union Bank" },
+            { "indian\\s*bank", "Indian Bank" },
+            { "bank\\s*of\\s*india", "Bank of India" },
+            { "bandhan", "Bandhan Bank" },
+            { "standard\\s*chartered", "Standard Chartered" },
+            { "hsbc", "HSBC" },
+            { "dbs\\s*bank", "DBS Bank" },
+            { "onecard", "OneCard" },
+            { "american\\s*express|amex", "Amex" }
+    };
 
     private UpiNotificationParser() {}
 
     public static ParsedUpiNotification parse(String packageName, String title, String text, long timestamp) {
-        UpiAppRegistry.UpiAppInfo appInfo = UpiAppRegistry.getByPackage(packageName);
+        UpiAppRegistry.UpiAppInfo appInfo = UpiAppRegistry.getAnyByPackage(packageName);
         if (appInfo == null) return null;
 
         String safeTitle = title == null ? "" : title.trim();
@@ -125,21 +199,30 @@ public final class UpiNotificationParser {
         String combined = (safeTitle + " " + safeText).replaceAll("\\s+", " ").trim();
         if (combined.isEmpty()) return null;
 
-        // 1) Hard security/OTP and non-transaction rejection FIRST
+        // 1) Hard security/OTP and non-transaction/statement/marketing rejection FIRST
         if (OTP_SECURITY_PATTERN.matcher(combined).find()) return null;
         if (NON_TRANSACTION_PATTERN.matcher(combined).find()) return null;
 
-        // 2) Amazon Shopping shares package with Amazon Pay — strictly filter out shipping updates
+        // 2) Strict dual gate for email apps: must match BOTH verified Indian bank AND txn context
+        String resolvedLabel = appInfo.label;
+        if ("bank_email".equals(appInfo.sourceKind)) {
+            if (!VERIFIED_BANK_ALERT_PATTERN.matcher(combined).find()) return null;
+            if (!BANK_TXN_CONTEXT_PATTERN.matcher(combined).find()) return null;
+            String detectedBank = detectBankName(combined);
+            resolvedLabel = detectedBank != null ? detectedBank + " Email" : "Bank Email";
+        }
+
+        // 3) Amazon Shopping shares package with Amazon Pay — strictly filter out shipping updates
         if (UpiAppRegistry.AMAZON_PACKAGE.equals(packageName)) {
             if (AMAZON_SHIPPING_PATTERN.matcher(combined).find()) return null;
             if (!AMAZON_PAYMENT_KEYWORD_PATTERN.matcher(combined).find()) return null;
         }
 
-        // 3) Strip trailing balance clauses and PII tokens before extraction
+        // 4) Strip trailing balance clauses and PII tokens before extraction
         String scrubbed = redactInlinePii(BALANCE_CLAUSE_PATTERN.matcher(combined).replaceAll(""));
         if (scrubbed.isEmpty()) return null;
 
-        // 4) Extract amount
+        // 5) Extract amount (no minimum floor — tracks ₹1 to ₹10,000,000 including <= ₹500)
         Matcher amountMatcher = AMOUNT_PATTERN.matcher(scrubbed);
         if (!amountMatcher.find()) return null;
         double amount;
@@ -153,7 +236,7 @@ public final class UpiNotificationParser {
         }
         amount = Math.round(amount * 100.0) / 100.0;
 
-        // 5) Classify direction (check income first so "Rahul paid you ₹500" -> income)
+        // 6) Classify direction (check income first so "Rahul paid you ₹500" -> income)
         String type = null;
         if (INCOME_PATTERN.matcher(scrubbed).find()) {
             type = "income";
@@ -162,17 +245,25 @@ public final class UpiNotificationParser {
         }
         if (type == null) return null;
 
-        // 6) Extract and PII-redact counterparty/merchant name (supports both merchant & P2P)
+        // 7) Extract and PII-redact counterparty/merchant name (supports both merchant & P2P)
         String bodyScrubbed = redactInlinePii(BALANCE_CLAUSE_PATTERN.matcher(safeText).replaceAll(""));
-        String merchant = extractCounterparty(scrubbed, safeTitle, bodyScrubbed, type);
+        String merchant = extractCounterparty(scrubbed, safeTitle, bodyScrubbed, type, appInfo.sourceKind);
         if (merchant.isEmpty()) {
-            merchant = "income".equals(type) ? "UPI Transfer Received" : "UPI Payment";
+            if (!"upi_app".equals(appInfo.sourceKind)) {
+                if (combined.toLowerCase(Locale.US).contains("upi")) {
+                    merchant = "income".equals(type) ? "UPI Transfer Received" : "UPI Payment";
+                } else {
+                    merchant = "income".equals(type) ? "Bank Transfer Received" : "Bank Payment";
+                }
+            } else {
+                merchant = "income".equals(type) ? "UPI Transfer Received" : "UPI Payment";
+            }
         }
 
-        // 7) Classify party type (merchant vs peer-to-peer person)
+        // 8) Classify party type (merchant vs peer-to-peer person)
         String partyType = classifyPartyType(merchant, scrubbed);
 
-        // 8) Deterministic 2-minute bucket SHA-256 fingerprint for deduplication
+        // 9) Deterministic 2-minute bucket SHA-256 fingerprint + cross-source key
         long bucket = timestamp / DEDUPE_BUCKET_MS;
         String fingerprintInput = String.format(
                 Locale.US,
@@ -183,6 +274,7 @@ public final class UpiNotificationParser {
                 merchant.toLowerCase(Locale.US),
                 bucket);
         String fingerprint = sha256Hex(fingerprintInput);
+        String crossSourceKey = String.format(Locale.US, "%s|%.2f", type, amount);
 
         return new ParsedUpiNotification(
                 amount,
@@ -190,17 +282,47 @@ public final class UpiNotificationParser {
                 merchant,
                 partyType,
                 appInfo.id,
-                appInfo.label,
+                resolvedLabel,
                 packageName,
+                appInfo.sourceKind,
                 timestamp,
-                fingerprint);
+                fingerprint,
+                crossSourceKey);
     }
 
-    private static String extractCounterparty(String scrubbed, String title, String bodyScrubbed, String type) {
-        String titleClean = BALANCE_CLAUSE_PATTERN.matcher(title == null ? "" : title).replaceAll("").trim();
-        Pattern[] patterns = "income".equals(type) ? INCOME_PARTY_PATTERNS : EXPENSE_PARTY_PATTERNS;
+    private static String detectBankName(String combined) {
+        for (String[] entry : BANK_NAME_PATTERNS) {
+            if (Pattern.compile(entry[0], Pattern.CASE_INSENSITIVE).matcher(combined).find()) {
+                return entry[1];
+            }
+        }
+        return null;
+    }
 
-        String[] sources = bodyScrubbed.isEmpty() ? new String[] { scrubbed } : new String[] { bodyScrubbed, titleClean, scrubbed };
+    private static String extractCounterparty(
+            String scrubbed,
+            String title,
+            String bodyScrubbed,
+            String type,
+            String sourceKind) {
+        String titleClean = BALANCE_CLAUSE_PATTERN.matcher(title == null ? "" : title).replaceAll("").trim();
+        String[] sources = bodyScrubbed.isEmpty()
+                ? new String[] { scrubbed }
+                : new String[] { bodyScrubbed, titleClean, scrubbed };
+
+        // Check UPI slash info first (e.g. "Info: UPI/P2M/700123456789/SWIGGY" or "Info: UPI/ZOMATO.")
+        for (String source : sources) {
+            if (source == null || source.isEmpty()) continue;
+            Matcher slashMatcher = UPI_SLASH_INFO_PATTERN.matcher(source);
+            if (slashMatcher.find()) {
+                String candidate = sanitizePartyName(slashMatcher.group(1));
+                if (isValidPartyName(candidate)) {
+                    return candidate;
+                }
+            }
+        }
+
+        Pattern[] patterns = "income".equals(type) ? INCOME_PARTY_PATTERNS : EXPENSE_PARTY_PATTERNS;
         for (String source : sources) {
             if (source == null || source.isEmpty()) continue;
             for (Pattern pattern : patterns) {
@@ -214,8 +336,10 @@ public final class UpiNotificationParser {
             }
         }
 
-        // Fallback: check title for simple P2P titles like "Rahul Sharma" or "Swiggy"
-        if (!titleClean.isEmpty()
+        // Skip raw title fallback for bank apps & email clients so "HDFC Bank InstaAlerts" / "Gmail"
+        // is never misclassified as a merchant name.
+        if ("upi_app".equals(sourceKind)
+                && !titleClean.isEmpty()
                 && !AMOUNT_PATTERN.matcher(titleClean).find()
                 && titleClean.length() <= 40) {
             String candidate = sanitizePartyName(titleClean);
@@ -233,6 +357,7 @@ public final class UpiNotificationParser {
         if (raw == null) return "";
         String cleaned = VPA_PATTERN.matcher(raw).replaceAll(" ");
         cleaned = ACCOUNT_PATTERN.matcher(cleaned).replaceAll(" ");
+        cleaned = MASKED_ACCT_PATTERN.matcher(cleaned).replaceAll(" ");
         cleaned = UTR_REF_PATTERN.matcher(cleaned).replaceAll(" ");
         cleaned = LONG_DIGITS_PATTERN.matcher(cleaned).replaceAll(" ");
         return cleaned.replaceAll("\\s+", " ").trim();
@@ -257,16 +382,21 @@ public final class UpiNotificationParser {
     }
 
     private static String classifyPartyType(String merchant, String fullScrubbed) {
-        if (merchant.equals("UPI Transfer Received") || merchant.equals("UPI Payment")) {
+        if (merchant.equals("UPI Transfer Received")
+                || merchant.equals("UPI Payment")
+                || merchant.equals("Bank Transfer Received")
+                || merchant.equals("Bank Payment")) {
             return "person";
         }
         if (MERCHANT_HINT_PATTERN.matcher(merchant).find()) {
             return "merchant";
         }
-        if (fullScrubbed.toLowerCase(Locale.US).contains("paid at ")
-                || fullScrubbed.toLowerCase(Locale.US).contains("bill paid")
-                || fullScrubbed.toLowerCase(Locale.US).contains("recharge successful")
-                || fullScrubbed.toLowerCase(Locale.US).contains("order ")) {
+        String lower = fullScrubbed.toLowerCase(Locale.US);
+        if (lower.contains("paid at ")
+                || lower.contains("bill paid")
+                || lower.contains("recharge successful")
+                || lower.contains("order ")
+                || lower.contains("upi/p2m")) {
             return "merchant";
         }
         return "person";

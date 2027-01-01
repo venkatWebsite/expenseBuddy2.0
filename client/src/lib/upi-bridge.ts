@@ -10,6 +10,8 @@ import {
 import {
   UPI_APP_BY_ID,
   suggestCategoryForUpi,
+  type AlertSourceId,
+  type AlertSourceKind,
   type ParsedUpiEvent,
   type UpiAppId,
 } from "./upi-parser";
@@ -17,6 +19,7 @@ import {
   computeUpiExpenseSpend,
   enqueuePendingUpiDraft,
   getUpiSettings,
+  hasCrossSourceDuplicate,
   type UpiSettings,
 } from "./upi-storage";
 import { formatCurrency, generateId } from "./utils";
@@ -26,6 +29,8 @@ export interface NativeUpiStatus {
   permissionGranted: boolean;
   enabled: boolean;
   trackIncome: boolean;
+  trackBankApps: boolean;
+  trackBankEmails: boolean;
   pendingCount: number;
   enabledPackages: string[];
 }
@@ -38,8 +43,10 @@ interface RawNativeUpiEvent {
   upiAppId: string;
   upiAppLabel: string;
   upiPackage: string;
+  sourceKind?: AlertSourceKind;
   timestamp: number;
   fingerprint: string;
+  crossSourceKey?: string;
 }
 
 interface UpiTrackerNativePlugin {
@@ -48,6 +55,8 @@ interface UpiTrackerNativePlugin {
   setConfig(options: {
     enabled?: boolean;
     trackIncome?: boolean;
+    trackBankApps?: boolean;
+    trackBankEmails?: boolean;
     enabledPackages?: string[];
   }): Promise<NativeUpiStatus>;
   drainPendingTransactions(): Promise<{ items: RawNativeUpiEvent[] }>;
@@ -90,6 +99,8 @@ export async function getNativeUpiStatus(): Promise<NativeUpiStatus> {
       permissionGranted: false,
       enabled: local.enabled,
       trackIncome: local.trackIncome,
+      trackBankApps: local.trackBankApps,
+      trackBankEmails: local.trackBankEmails,
       pendingCount: 0,
       enabledPackages: [],
     };
@@ -103,6 +114,8 @@ export async function getNativeUpiStatus(): Promise<NativeUpiStatus> {
       permissionGranted: false,
       enabled: false,
       trackIncome: true,
+      trackBankApps: false,
+      trackBankEmails: false,
       pendingCount: 0,
       enabledPackages: [],
     };
@@ -129,6 +142,8 @@ export async function syncNativeUpiConfig(settings: UpiSettings): Promise<Native
     return await UpiTracker.setConfig({
       enabled: settings.enabled,
       trackIncome: settings.trackIncome,
+      trackBankApps: settings.trackBankApps,
+      trackBankEmails: settings.trackBankEmails,
       enabledPackages,
     });
   } catch {
@@ -154,8 +169,17 @@ export function processDetectedUpiEvent(
     return "skipped";
   }
 
-  const appId = event.upiAppId as UpiAppId;
-  const appLabel = event.upiAppLabel || UPI_APP_BY_ID[appId]?.label || "UPI";
+  const appId = event.upiAppId as AlertSourceId;
+  const appLabel =
+    event.upiAppLabel ||
+    (appId === "bank_email"
+      ? "Bank Email"
+      : appId === "bank_app"
+        ? "Bank App"
+        : UPI_APP_BY_ID[appId as UpiAppId]?.label || "UPI");
+  const sourceKind: AlertSourceKind =
+    event.sourceKind ||
+    (appId === "bank_email" ? "bank_email" : appId === "bank_app" ? "bank_app" : "upi_app");
   const partyType = event.partyType === "merchant" ? "merchant" : "person";
   const suggestion = suggestCategoryForUpi(
     event.merchant,
@@ -163,9 +187,24 @@ export function processDetectedUpiEvent(
     partyType,
     getCustomCategories(),
   );
-  const isoDate = new Date(event.timestamp || Date.now()).toISOString();
+  const ts = event.timestamp || Date.now();
+  const isoDate = new Date(ts).toISOString();
+  const crossSourceKey = event.crossSourceKey || `${event.type}|${event.amount.toFixed(2)}`;
   const profile = getProfile();
   const currency = profile?.currency || "₹";
+
+  if (
+    hasCrossSourceDuplicate({
+      type: event.type,
+      amount: event.amount,
+      upiAppId: appId,
+      sourceKind,
+      timestamp: ts,
+      crossSourceKey,
+    })
+  ) {
+    return "skipped";
+  }
 
   if (settings.autoSave) {
     const inserted = saveTransaction({
@@ -188,7 +227,7 @@ export function processDetectedUpiEvent(
       checkAndNotifyUpiSpendLimit(event.amount);
     }
     if (options?.sourceMode === "live") {
-      toast.success(`UPI auto-saved: ${formatCurrency(event.amount, currency)} (${event.merchant})`);
+      toast.success(`Payment auto-saved: ${formatCurrency(event.amount, currency)} (${event.merchant})`);
     }
     return "saved";
   }
@@ -203,13 +242,15 @@ export function processDetectedUpiEvent(
     color: suggestion.color,
     upiAppId: appId,
     upiApp: appLabel,
+    sourceKind,
     date: isoDate,
     fingerprint: event.fingerprint,
+    crossSourceKey,
   });
 
   if (!added) return "skipped";
   if (options?.sourceMode === "live") {
-    toast.info(`New UPI payment detected: ${formatCurrency(event.amount, currency)} from ${appLabel}`);
+    toast.info(`New payment detected: ${formatCurrency(event.amount, currency)} from ${appLabel}`);
   }
   return "queued";
 }
@@ -233,7 +274,6 @@ export async function drainNativeUpiQueue(): Promise<number> {
 export function startNativeUpiListeners(): () => void {
   if (!Capacitor.isNativePlatform()) return () => {};
 
-  // Sync current JS preferences down to native store and drain any background events
   syncNativeUpiConfig(getUpiSettings()).then(() => {
     drainNativeUpiQueue();
   });

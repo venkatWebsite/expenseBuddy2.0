@@ -4,6 +4,8 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardPaste,
+  Landmark,
+  MailCheck,
   RefreshCw,
   ShieldCheck,
   Smartphone,
@@ -12,8 +14,14 @@ import {
 import { toast } from "sonner";
 import UpiLogo from "./upi-logo";
 import UpiConsentDialog from "./upi-consent-dialog";
-import { UPI_APPS, parseUpiNotificationText, type UpiAppId } from "@/lib/upi-parser";
 import {
+  UPI_APPS,
+  parseUpiNotificationText,
+  type AlertSourceId,
+  type UpiAppId,
+} from "@/lib/upi-parser";
+import {
+  DEFAULT_ENABLED_UPI_APP_IDS,
   getUpiSettings,
   saveUpiSettings,
   type UpiSettings,
@@ -47,9 +55,9 @@ export default function UpiSettingsCard({
   const [settings, setSettings] = useState<UpiSettings>(() => getUpiSettings());
   const [nativeStatus, setNativeStatus] = useState<NativeUpiStatus | null>(null);
   const [showConsent, setShowConsent] = useState(false);
-  const [showApps, setShowApps] = useState(true);
+  const [showMoreApps, setShowMoreApps] = useState(false);
   const [showPasteTool, setShowPasteTool] = useState(false);
-  const [pasteAppId, setPasteAppId] = useState<UpiAppId>("google_pay");
+  const [pasteAppId, setPasteAppId] = useState<AlertSourceId>("google_pay");
   const [pasteText, setPasteText] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -61,7 +69,7 @@ export default function UpiSettingsCard({
       if (isNative) {
         const drained = await drainNativeUpiQueue();
         if (drained > 0) {
-          toast.success(`Imported ${drained} new UPI payment${drained === 1 ? "" : "s"}`);
+          toast.success(`Imported ${drained} new payment${drained === 1 ? "" : "s"}`);
         }
       }
     } finally {
@@ -90,7 +98,7 @@ export default function UpiSettingsCard({
   const handleMasterToggle = async () => {
     if (!isNative) {
       toast.info(
-        "Automatic real-time notification tracking works on the Android app. Use Quick Parse below to test or log UPI messages on the web.",
+        "Automatic real-time notification tracking works on the Android app. Use Quick Parse below to test or log UPI and bank email alerts on the web.",
       );
       return;
     }
@@ -148,6 +156,13 @@ export default function UpiSettingsCard({
     await persistSettings({ ...settings, enabledAppIds: nextIds });
   };
 
+  const handleToggleFallback = async (field: "trackBankEmails" | "trackBankApps") => {
+    const nextVal = !settings[field];
+    await persistSettings({ ...settings, [field]: nextVal });
+    const label = field === "trackBankEmails" ? "Bank Email Alerts" : "Bank App Alerts";
+    toast.info(`${label} ${nextVal ? "enabled" : "turned off"}`);
+  };
+
   const handleQuickParse = () => {
     const raw = pasteText.trim();
     if (!raw) return;
@@ -159,7 +174,9 @@ export default function UpiSettingsCard({
 
     if (!parsed) {
       toast.error(
-        "No valid completed UPI payment found (OTPs, PINs, failed alerts, offers & collect requests are automatically blocked).",
+        pasteAppId === "bank_email"
+          ? "No verified Indian bank alert found (personal emails, statements, OTPs, offers & failed alerts are automatically blocked)."
+          : "No valid completed payment found (OTPs, PINs, failed alerts, offers & collect requests are automatically blocked).",
       );
       return;
     }
@@ -177,8 +194,8 @@ export default function UpiSettingsCard({
     setPasteText("");
     toast.success(
       outcome === "saved"
-        ? `Auto-saved ${parsed.partyType === "merchant" ? "merchant" : "P2P"} ${parsed.type}: ${parsed.merchant}`
-        : `Sent to Review Inbox on Home: ${parsed.merchant}`,
+        ? `Auto-saved ${parsed.partyType === "merchant" ? "merchant" : "P2P"} ${parsed.type}: ${parsed.merchant} (${parsed.upiAppLabel})`
+        : `Sent to Review Inbox on Home: ${parsed.merchant} (${parsed.upiAppLabel})`,
     );
   };
 
@@ -189,6 +206,15 @@ export default function UpiSettingsCard({
       : settings.enabled && !nativeStatus?.permissionGranted
         ? { label: "Needs Access", className: "bg-amber-500/15 text-amber-600 dark:text-amber-400" }
         : { label: "Off", className: "bg-secondary text-muted-foreground" };
+
+  const primaryIdSet = new Set<UpiAppId>(DEFAULT_ENABLED_UPI_APP_IDS);
+  const primaryApps = DEFAULT_ENABLED_UPI_APP_IDS.map((id) =>
+    UPI_APPS.find((app) => app.id === id),
+  ).filter((app): app is (typeof UPI_APPS)[number] => Boolean(app));
+  const otherApps = UPI_APPS.filter((app) => !primaryIdSet.has(app.id));
+  const activeOtherCount = otherApps.filter((app) =>
+    settings.enabledAppIds.includes(app.id),
+  ).length;
 
   return (
     <>
@@ -236,7 +262,7 @@ export default function UpiSettingsCard({
         {isNative && settings.enabled && !nativeStatus?.permissionGranted && (
           <div className="rounded-2xl bg-amber-500/10 border border-amber-500/25 p-3.5 flex items-center justify-between gap-3">
             <p className="text-[11px] text-amber-700 dark:text-amber-300 font-medium leading-snug">
-              Notification Access is required to detect UPI alerts in real time.
+              Notification Access is required to detect payment alerts in real time.
             </p>
             <button
               type="button"
@@ -249,22 +275,28 @@ export default function UpiSettingsCard({
         )}
 
         {/* Privacy Assurance Strip */}
-        <div className="rounded-2xl bg-secondary/45 border border-border/60 px-3.5 py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[11px] text-muted-foreground min-w-0">
-            <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
-            <span className="truncate">No SMS · No OTPs · No Cloud Upload</span>
+        <div className="space-y-1.5">
+          <div className="rounded-2xl bg-secondary/45 border border-border/60 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[11px] text-muted-foreground min-w-0">
+              <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
+              <span className="truncate">No SMS · No OTPs · No Cloud Upload</span>
+            </div>
+            {isNative && (
+              <button
+                type="button"
+                onClick={refreshStatus}
+                disabled={isRefreshing}
+                aria-label="Refresh UPI listener status"
+                className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
+              >
+                <RefreshCw className={cn("w-3.5 h-3.5", isRefreshing && "animate-spin")} />
+              </button>
+            )}
           </div>
-          {isNative && (
-            <button
-              type="button"
-              onClick={refreshStatus}
-              disabled={isRefreshing}
-              aria-label="Refresh UPI listener status"
-              className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
-            >
-              <RefreshCw className={cn("w-3.5 h-3.5", isRefreshing && "animate-spin")} />
-            </button>
-          )}
+          <p className="text-[10px] text-muted-foreground leading-relaxed px-1">
+            Reads UPI app alerts directly. Enable Bank Email Alerts below for guaranteed ≤ ₹500
+            coverage under Jan 2027 RBI rules.
+          </p>
         </div>
 
         {/* Capture Mode & Transaction Types */}
@@ -380,22 +412,62 @@ export default function UpiSettingsCard({
           </div>
         </div>
 
-        {/* Collapsible 13-App UPI Allowlist Grid with Logos */}
-        <div className="border-t border-border/60 pt-4">
-          <button
-            type="button"
-            onClick={() => setShowApps((prev) => !prev)}
-            className="w-full flex items-center justify-between text-xs font-bold text-foreground"
-          >
-            <span>
+        {/* Default Top-3 UPI Apps + Collapsible Remaining 10 Apps */}
+        <div className="border-t border-border/60 pt-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-foreground">
               Supported UPI Apps ({settings.enabledAppIds.length}/{UPI_APPS.length})
             </span>
-            {showApps ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {primaryApps.map((app) => {
+              const enabled = settings.enabledAppIds.includes(app.id);
+              return (
+                <button
+                  key={app.id}
+                  type="button"
+                  onClick={() => handleToggleApp(app.id)}
+                  aria-pressed={enabled}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border text-center transition-all active:scale-[0.98]",
+                    enabled
+                      ? "bg-accent/60 border-primary/35 text-foreground"
+                      : "bg-secondary/30 border-border/40 text-muted-foreground opacity-65",
+                  )}
+                >
+                  <UpiLogo appId={app.id} size={28} />
+                  <div className="min-w-0 w-full">
+                    <p className="text-[11px] font-bold truncate leading-tight">{app.label}</p>
+                    <p className="text-[9px] text-muted-foreground leading-tight mt-0.5">
+                      {enabled ? "Tracked" : "Paused"}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowMoreApps((prev) => !prev)}
+            aria-expanded={showMoreApps}
+            className="w-full flex items-center justify-between rounded-xl bg-secondary/40 hover:bg-secondary/65 border border-border/50 px-3 py-2 text-[11px] font-bold text-foreground transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <span>More UPI Apps</span>
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-background/80 text-muted-foreground border border-border/40">
+                {activeOtherCount > 0
+                  ? `${activeOtherCount}/${otherApps.length} active`
+                  : `${otherApps.length} more`}
+              </span>
+            </span>
+            {showMoreApps ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
 
-          {showApps && (
-            <div className="grid grid-cols-2 gap-2 mt-3">
-              {UPI_APPS.map((app) => {
+          {showMoreApps && (
+            <div className="grid grid-cols-2 gap-2">
+              {otherApps.map((app) => {
                 const enabled = settings.enabledAppIds.includes(app.id);
                 return (
                   <button
@@ -424,6 +496,93 @@ export default function UpiSettingsCard({
           )}
         </div>
 
+        {/* Opt-In RBI ≤ ₹500 Fallback: Bank Email Alerts & Bank App Alerts */}
+        <div className="border-t border-border/60 pt-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-foreground">
+              All Payments Including ≤ ₹500 (RBI Fallback)
+            </span>
+            <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary shrink-0">
+              Opt-in
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            <div className="rounded-xl bg-secondary/35 border border-border/50 p-3 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-teal-500/12 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0 mt-0.5">
+                  <MailCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-foreground leading-tight">
+                    Bank Email Alerts
+                  </p>
+                  <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">
+                    Gmail, Outlook, Samsung, Yahoo · Verified bank alerts only (personal emails
+                    ignored)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.trackBankEmails}
+                aria-label="Toggle opt-in Bank Email Alerts for payments under ₹500"
+                onClick={() => handleToggleFallback("trackBankEmails")}
+                className={cn(
+                  "w-10 h-5.5 rounded-full relative transition-colors shrink-0",
+                  settings.trackBankEmails ? "bg-primary" : "bg-zinc-300 dark:bg-zinc-700",
+                )}
+              >
+                <span
+                  className={cn(
+                    "absolute top-0.5 w-4.5 h-4.5 bg-white rounded-full transition-all shadow-sm",
+                    settings.trackBankEmails ? "right-0.5" : "left-0.5",
+                  )}
+                />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-secondary/35 border border-border/50 p-3 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
+                  <Landmark className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-foreground leading-tight">
+                    Bank App Alerts
+                  </p>
+                  <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">
+                    HDFC, ICICI, SBI, Axis, Kotak, IDFC, Canara, BOB &amp; 6 more banks
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.trackBankApps}
+                aria-label="Toggle opt-in Indian Bank App Alerts"
+                onClick={() => handleToggleFallback("trackBankApps")}
+                className={cn(
+                  "w-10 h-5.5 rounded-full relative transition-colors shrink-0",
+                  settings.trackBankApps ? "bg-primary" : "bg-zinc-300 dark:bg-zinc-700",
+                )}
+              >
+                <span
+                  className={cn(
+                    "absolute top-0.5 w-4.5 h-4.5 bg-white rounded-full transition-all shadow-sm",
+                    settings.trackBankApps ? "right-0.5" : "left-0.5",
+                  )}
+                />
+              </button>
+            </div>
+          </div>
+          <p className="text-[10px] text-muted-foreground leading-relaxed px-0.5">
+            Auto-deduped across sources within 2 minutes so UPI app and bank email alerts never
+            double-count.
+          </p>
+        </div>
+
         {/* Local Quick Parse Tool (works on Web & Android without Notification Access) */}
         <div className="border-t border-border/60 pt-4">
           <button
@@ -443,9 +602,9 @@ export default function UpiSettingsCard({
               <div className="flex items-center gap-2">
                 <UpiLogo appId={pasteAppId} size={28} />
                 <select
-                  aria-label="Select UPI app for pasted alert"
+                  aria-label="Select alert source for pasted text"
                   value={pasteAppId}
-                  onChange={(e) => setPasteAppId(e.target.value as UpiAppId)}
+                  onChange={(e) => setPasteAppId(e.target.value as AlertSourceId)}
                   className="flex-1 bg-secondary/45 border border-border/60 rounded-xl px-3 py-2 text-xs font-semibold outline-none"
                 >
                   {UPI_APPS.map((app) => (
@@ -453,13 +612,19 @@ export default function UpiSettingsCard({
                       {app.label}
                     </option>
                   ))}
+                  <option value="bank_email">Bank Email Alert (≤ ₹500 RBI)</option>
+                  <option value="bank_app">Bank App Alert</option>
                 </select>
               </div>
               <textarea
                 rows={2}
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
-                placeholder='e.g. "Paid ₹350 to Swiggy" or "Rahul Sharma paid you ₹500"'
+                placeholder={
+                  pasteAppId === "bank_email"
+                    ? 'e.g. "HDFC Bank InstaAlerts: Rs.120.00 debited from account **1234 to VPA tea@okicici CHAI POINT"'
+                    : 'e.g. "Paid ₹350 to Swiggy" or "Rahul Sharma paid you ₹500"'
+                }
                 className="w-full bg-secondary/35 border border-border/60 rounded-xl p-3 text-xs outline-none focus:border-primary/40 resize-none"
               />
               <button
