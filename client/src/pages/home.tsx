@@ -2,7 +2,19 @@ import React, { useState, useEffect, useMemo } from "react";
 import MobileContainer from "@/components/layout/mobile-container";
 import BottomNav from "@/components/ui/bottom-nav";
 import TransactionCard from "@/components/transaction-card";
-import { getTransactions, getProfile } from "@/lib/storage";
+import UserAvatar from "@/components/user-avatar";
+import UpiReviewInbox from "@/components/upi-review-inbox";
+import {
+  TRANSACTIONS_UPDATED_EVENT,
+  getTransactions,
+  getProfile,
+} from "@/lib/storage";
+import {
+  UPI_UPDATED_EVENT,
+  computeUpiExpenseSpend,
+  getPendingUpiDrafts,
+  type PendingUpiTransaction,
+} from "@/lib/upi-storage";
 import { Transaction } from "@/lib/mock-data";
 import { formatCurrency, parseMonthKey, cn } from "@/lib/utils";
 import {
@@ -14,6 +26,7 @@ import {
   AlertTriangle,
   Search,
   X,
+  Smartphone,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "wouter";
@@ -31,6 +44,7 @@ function getGreeting() {
 export default function Home() {
   const [greeting] = useState(getGreeting);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [pendingDrafts, setPendingDrafts] = useState<PendingUpiTransaction[]>([]);
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"));
   const [swipedId, setSwipedId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<"all" | "income" | "expense">("all");
@@ -39,13 +53,31 @@ export default function Home() {
   const currency = profile?.currency || "₹";
   const notificationsEnabled = profile?.notificationsEnabled ?? true;
   const monthlyBudget = profile?.monthlyBudget;
+  const upiSpendLimit = profile?.upiSpendLimit;
+  const upiSpendLimitPeriod = profile?.upiSpendLimitPeriod || "monthly";
 
-  useEffect(() => {
+  const refreshTransactions = () => {
     const tx = getTransactions();
     const sortedTx = [...tx].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
     );
     setTransactions(sortedTx);
+  };
+
+  const refreshDrafts = () => {
+    setPendingDrafts(getPendingUpiDrafts());
+  };
+
+  useEffect(() => {
+    refreshTransactions();
+    refreshDrafts();
+
+    window.addEventListener(TRANSACTIONS_UPDATED_EVENT, refreshTransactions);
+    window.addEventListener(UPI_UPDATED_EVENT, refreshDrafts);
+    return () => {
+      window.removeEventListener(TRANSACTIONS_UPDATED_EVENT, refreshTransactions);
+      window.removeEventListener(UPI_UPDATED_EVENT, refreshDrafts);
+    };
   }, []);
 
   const handleDeleteTransaction = (id: string) => {
@@ -87,6 +119,11 @@ export default function Home() {
     [monthTransactions],
   );
 
+  const upiSpent = useMemo(
+    () => computeUpiExpenseSpend(transactions, upiSpendLimitPeriod),
+    [transactions, upiSpendLimitPeriod],
+  );
+
   const availableMonths = useMemo(() => {
     const set = new Set(transactions.map((t) => format(new Date(t.date), "yyyy-MM")));
     set.add(format(new Date(), "yyyy-MM"));
@@ -100,7 +137,8 @@ export default function Home() {
       if (!query) return true;
       return (
         t.category.toLowerCase().includes(query) ||
-        (t.note || "").toLowerCase().includes(query)
+        (t.note || "").toLowerCase().includes(query) ||
+        (t.upiApp || "").toLowerCase().includes(query)
       );
     });
   }, [monthTransactions, filterType, searchQuery]);
@@ -108,16 +146,32 @@ export default function Home() {
   // include carry-forward from previous months
   const totalBalance = startingBalance + income - expense;
   const overBudget = Boolean(monthlyBudget && expense > monthlyBudget);
+  const overUpiLimit = Boolean(upiSpendLimit && upiSpent > upiSpendLimit);
   const overIncome = expense > income && income > 0;
-  const showWarning = notificationsEnabled && (overBudget || overIncome);
+  const showWarning = notificationsEnabled && (overBudget || overUpiLimit || overIncome);
   const budgetProgress = monthlyBudget ? Math.min((expense / monthlyBudget) * 100, 100) : 0;
+  const upiLimitProgress = upiSpendLimit ? Math.min((upiSpent / upiSpendLimit) * 100, 100) : 0;
+
+  const warningMessage = useMemo(() => {
+    if (overUpiLimit && upiSpendLimit) {
+      return `UPI ${upiSpendLimitPeriod} limit alert: You've spent ${formatCurrency(upiSpent, currency)} of your ${formatCurrency(upiSpendLimit, currency)} limit.`;
+    }
+    if (overBudget && monthlyBudget) {
+      return `Budget alert: You've spent ${formatCurrency(expense, currency)} of your ${formatCurrency(monthlyBudget, currency)} monthly budget.`;
+    }
+    return `Warning: Your expenses (${formatCurrency(expense, currency)}) have exceeded your income (${formatCurrency(income, currency)}) for this month.`;
+  }, [overUpiLimit, upiSpendLimit, upiSpendLimitPeriod, upiSpent, overBudget, monthlyBudget, expense, income, currency]);
 
   const handleBellClick = () => {
     if (!notificationsEnabled) {
-      toast.info("Alerts are muted. Enable Notifications in Profile.");
+      toast.info("Alerts are muted. Enable Budget & UPI Alerts in Profile.");
       return;
     }
-    if (overBudget && monthlyBudget) {
+    if (overUpiLimit && upiSpendLimit) {
+      toast.warning(
+        `UPI ${upiSpendLimitPeriod} limit exceeded by ${formatCurrency(upiSpent - upiSpendLimit, currency)}`,
+      );
+    } else if (overBudget && monthlyBudget) {
       toast.warning(
         `Monthly budget exceeded by ${formatCurrency(expense - monthlyBudget, currency)}`,
       );
@@ -125,19 +179,27 @@ export default function Home() {
       toast.warning(
         `Expenses exceed income by ${formatCurrency(expense - income, currency)} this month`,
       );
+    } else if (pendingDrafts.length > 0) {
+      toast.info(
+        `${pendingDrafts.length} detected UPI payment${pendingDrafts.length === 1 ? "" : "s"} waiting for review`,
+      );
+    } else if (upiSpendLimit) {
+      toast.success(
+        `${formatCurrency(upiSpendLimit - upiSpent, currency)} remaining in your ${upiSpendLimitPeriod} UPI limit`,
+      );
     } else if (monthlyBudget) {
       toast.success(
         `${formatCurrency(monthlyBudget - expense, currency)} remaining in your monthly budget`,
       );
     } else {
-      toast.info("You're all caught up! No budget alerts this month.");
+      toast.info("You're all caught up! No budget or UPI alerts.");
     }
   };
 
   return (
     <>
       <MobileContainer>
-        {/* Overbudget / Over-income Alert */}
+        {/* Overbudget / UPI Limit / Over-income Alert */}
         <AnimatePresence>
           {showWarning && (
             <motion.div
@@ -148,11 +210,7 @@ export default function Home() {
             >
               <div className="bg-rose-500/10 border border-rose-500/20 rounded-2xl p-4 flex items-center gap-3 text-rose-500">
                 <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-                <p className="text-xs font-bold leading-tight">
-                  {overBudget && monthlyBudget
-                    ? `Budget alert: You've spent ${formatCurrency(expense, currency)} of your ${formatCurrency(monthlyBudget, currency)} monthly budget.`
-                    : `Warning: Your expenses (${formatCurrency(expense, currency)}) have exceeded your income (${formatCurrency(income, currency)}) for this month.`}
-                </p>
+                <p className="text-xs font-bold leading-tight">{warningMessage}</p>
               </div>
             </motion.div>
           )}
@@ -162,11 +220,11 @@ export default function Home() {
         <header className="flex items-center justify-between mb-6 pt-3">
           <Link href="/profile" className="flex items-center gap-3.5 group">
             <div className="relative">
-              <div className="w-11 h-11 rounded-2xl bg-primary/12 flex items-center justify-center border border-primary/20 transition-transform group-active:scale-95">
-                <span className="font-bold text-primary text-base">
-                  {profile?.name?.charAt(0).toUpperCase() || "U"}
-                </span>
-              </div>
+              <UserAvatar
+                name={profile?.name}
+                avatarDataUrl={profile?.avatarDataUrl}
+                className="transition-transform group-active:scale-95"
+              />
               <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 border-background rounded-full" />
             </div>
             <div>
@@ -194,18 +252,18 @@ export default function Home() {
               className="relative w-10 h-10 rounded-xl bg-card border border-border flex items-center justify-center text-foreground hover:bg-secondary/70 transition-all active:scale-95 shadow-sm"
             >
               <Bell className="w-4 h-4" />
-              {showWarning && (
+              {(showWarning || pendingDrafts.length > 0) && (
                 <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-card" />
               )}
             </button>
           </div>
         </header>
 
-        {/* Balance Card — Tactile Obsidian/Emerald Fintech Surface */}
+        {/* Balance Card — Tactile Obsidian/Themed Fintech Surface */}
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          className="balance-hero relative overflow-hidden rounded-[28px] p-6 text-white mb-7 border border-white/10"
+          className="balance-hero relative overflow-hidden rounded-[28px] p-6 text-white mb-6 border border-white/10"
         >
           <div className="relative z-10">
             <div className="flex justify-between items-center mb-2">
@@ -273,6 +331,49 @@ export default function Home() {
           </div>
         </motion.div>
 
+        {/* Weekly / Monthly UPI Spend Limit Progress Card */}
+        {upiSpendLimit && (
+          <Link href="/profile" className="block mb-6">
+            <div className="rounded-2xl bg-card border border-border/70 p-4 shadow-sm hover:border-primary/30 transition-colors">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2 text-xs font-bold">
+                  <Smartphone className="w-3.5 h-3.5 text-primary" />
+                  <span className="capitalize">{upiSpendLimitPeriod} UPI Limit</span>
+                </div>
+                <span
+                  className={cn(
+                    "money text-xs font-bold",
+                    overUpiLimit
+                      ? "text-rose-500"
+                      : upiLimitProgress >= 80
+                        ? "text-amber-500"
+                        : "text-primary",
+                  )}
+                >
+                  {formatCurrency(upiSpent, currency)} / {formatCurrency(upiSpendLimit, currency)}
+                </span>
+              </div>
+              <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${upiLimitProgress}%` }}
+                  className={cn(
+                    "h-full rounded-full transition-colors",
+                    overUpiLimit
+                      ? "bg-rose-500"
+                      : upiLimitProgress >= 80
+                        ? "bg-amber-500"
+                        : "bg-primary",
+                  )}
+                />
+              </div>
+            </div>
+          </Link>
+        )}
+
+        {/* Detected UPI Payments Review Inbox */}
+        <UpiReviewInbox drafts={pendingDrafts} currency={currency} />
+
         {/* Section Title */}
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-xl font-bold font-heading">Recent History</h3>
@@ -295,7 +396,7 @@ export default function Home() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search category or note..."
+                placeholder="Search category, note, or UPI app..."
                 className="w-full bg-secondary/40 border border-border/50 rounded-2xl py-2.5 pl-10 pr-9 text-xs font-medium outline-none focus:border-primary/30 transition-colors"
               />
               {searchQuery && (

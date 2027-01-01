@@ -46,13 +46,14 @@ async function saveAndShareNativeFile(options: {
 }
 
 export function buildTransactionsCsv(transactions: Transaction[]): string {
-  const headers = ["Date", "Type", "Category", "Amount", "Note"];
+  const headers = ["Date", "Type", "Category", "Amount", "Note", "Source"];
   const rows = transactions.map((t) => [
     escapeCsvCell(format(new Date(t.date), "yyyy-MM-dd")),
     escapeCsvCell(t.type),
     escapeCsvCell(t.category),
     escapeCsvCell(t.amount.toFixed(2)),
     escapeCsvCell(t.note || ""),
+    escapeCsvCell(t.source === "upi" ? `UPI (${t.upiApp || "UPI"})` : "Manual"),
   ]);
   // Prefix UTF-8 BOM so Excel/Sheets display currency symbols & Unicode cleanly
   return "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");

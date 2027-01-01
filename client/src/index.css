@@ -37,7 +37,7 @@
   --font-heading: "Plus Jakarta Sans", "Inter", sans-serif;
 }
 
-/* Light Mode — Warm Alabaster & Deep Emerald Fintech Palette */
+/* Light Mode — Warm Alabaster & Deep Emerald Fintech Palette (Default) */
 :root {
   --background: 210 33% 97%;
   --foreground: 222 47% 11%;
@@ -74,6 +74,11 @@
   --chart-3: 32 95% 52%;
   --chart-4: 342 82% 58%;
   --chart-5: 192 80% 42%;
+
+  --hero-glow-1: rgba(16, 185, 129, 0.28);
+  --hero-glow-2: rgba(14, 165, 233, 0.14);
+  --onboarding-top: #062118;
+  --onboarding-mid: #0b2220;
 }
 
 /* Dark Mode — Deep Obsidian Slate & Crisp Emerald (no purple-on-dark) */
@@ -113,6 +118,106 @@
   --chart-5: 192 80% 50%;
 }
 
+/* Accent Theme: Ocean */
+:root[data-accent='ocean'] {
+  --primary: 200 98% 39%;
+  --primary-foreground: 0 0% 100%;
+  --accent: 204 94% 94%;
+  --accent-foreground: 201 96% 28%;
+  --ring: 200 98% 39%;
+  --hero-glow-1: rgba(14, 165, 233, 0.3);
+  --hero-glow-2: rgba(6, 182, 212, 0.16);
+  --onboarding-top: #071e30;
+  --onboarding-mid: #0a2434;
+}
+.dark[data-accent='ocean'] {
+  --primary: 199 89% 58%;
+  --primary-foreground: 212 36% 7%;
+  --accent: 202 45% 16%;
+  --accent-foreground: 199 90% 72%;
+  --ring: 199 89% 58%;
+}
+
+/* Accent Theme: Teal */
+:root[data-accent='teal'] {
+  --primary: 175 77% 26%;
+  --primary-foreground: 0 0% 100%;
+  --accent: 166 76% 93%;
+  --accent-foreground: 175 84% 20%;
+  --ring: 175 77% 26%;
+  --hero-glow-1: rgba(20, 184, 166, 0.28);
+  --hero-glow-2: rgba(16, 185, 129, 0.15);
+  --onboarding-top: #062122;
+  --onboarding-mid: #092629;
+}
+.dark[data-accent='teal'] {
+  --primary: 171 77% 50%;
+  --primary-foreground: 212 36% 7%;
+  --accent: 174 42% 15%;
+  --accent-foreground: 170 78% 70%;
+  --ring: 171 77% 50%;
+}
+
+/* Accent Theme: Amber */
+:root[data-accent='amber'] {
+  --primary: 32 95% 36%;
+  --primary-foreground: 0 0% 100%;
+  --accent: 48 96% 89%;
+  --accent-foreground: 26 90% 28%;
+  --ring: 32 95% 36%;
+  --hero-glow-1: rgba(245, 158, 11, 0.26);
+  --hero-glow-2: rgba(249, 115, 22, 0.16);
+  --onboarding-top: #261806;
+  --onboarding-mid: #241d10;
+}
+.dark[data-accent='amber'] {
+  --primary: 38 92% 52%;
+  --primary-foreground: 212 36% 7%;
+  --accent: 34 45% 16%;
+  --accent-foreground: 42 95% 70%;
+  --ring: 38 92% 52%;
+}
+
+/* Accent Theme: Rose */
+:root[data-accent='rose'] {
+  --primary: 345 83% 41%;
+  --primary-foreground: 0 0% 100%;
+  --accent: 355 100% 94%;
+  --accent-foreground: 345 83% 31%;
+  --ring: 345 83% 41%;
+  --hero-glow-1: rgba(244, 63, 94, 0.27);
+  --hero-glow-2: rgba(251, 146, 60, 0.15);
+  --onboarding-top: #260a14;
+  --onboarding-mid: #24101a;
+}
+.dark[data-accent='rose'] {
+  --primary: 351 95% 70%;
+  --primary-foreground: 212 36% 7%;
+  --accent: 347 40% 17%;
+  --accent-foreground: 351 95% 80%;
+  --ring: 351 95% 70%;
+}
+
+/* Accent Theme: Slate */
+:root[data-accent='slate'] {
+  --primary: 215 25% 27%;
+  --primary-foreground: 0 0% 100%;
+  --accent: 214 32% 91%;
+  --accent-foreground: 215 28% 17%;
+  --ring: 215 25% 27%;
+  --hero-glow-1: rgba(148, 163, 184, 0.22);
+  --hero-glow-2: rgba(56, 189, 248, 0.12);
+  --onboarding-top: #0f172a;
+  --onboarding-mid: #111827;
+}
+.dark[data-accent='slate'] {
+  --primary: 213 27% 65%;
+  --primary-foreground: 212 36% 7%;
+  --accent: 215 24% 18%;
+  --accent-foreground: 213 32% 82%;
+  --ring: 213 27% 65%;
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -130,8 +235,8 @@
 /* Tactile fintech balance hero surface */
 .balance-hero {
   background:
-    radial-gradient(120% 90% at 92% -10%, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0) 58%),
-    radial-gradient(90% 80% at -10% 110%, rgba(14, 165, 233, 0.14) 0%, rgba(14, 165, 233, 0) 55%),
+    radial-gradient(120% 90% at 92% -10%, var(--hero-glow-1) 0%, transparent 58%),
+    radial-gradient(90% 80% at -10% 110%, var(--hero-glow-2) 0%, transparent 55%),
     linear-gradient(145deg, #0d151d 0%, #111c27 52%, #0a1218 100%);
   box-shadow:
     0 24px 44px -18px rgba(6, 24, 18, 0.42),
@@ -140,9 +245,9 @@
 
 .onboarding-hero {
   background:
-    radial-gradient(110% 70% at 50% -8%, rgba(16, 185, 129, 0.34) 0%, rgba(16, 185, 129, 0) 60%),
-    radial-gradient(90% 70% at 85% 95%, rgba(6, 95, 70, 0.42) 0%, rgba(6, 95, 70, 0) 58%),
-    linear-gradient(170deg, #062118 0%, #0b2220 45%, #0b1117 100%);
+    radial-gradient(110% 70% at 50% -8%, var(--hero-glow-1) 0%, transparent 60%),
+    radial-gradient(90% 70% at 85% 95%, var(--hero-glow-2) 0%, transparent 58%),
+    linear-gradient(170deg, var(--onboarding-top) 0%, var(--onboarding-mid) 45%, #0b1117 100%);
 }
 
 /* Refined tabular financial numerals */

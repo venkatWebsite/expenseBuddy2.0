@@ -16,6 +16,9 @@ import {
   Coffee,
   Music,
   Dog,
+  ArrowLeftRight,
+  Users,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 
@@ -37,6 +40,9 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Coffee,
   Music,
   Dog,
+  ArrowLeftRight,
+  Users,
+  Smartphone,
 };
 
 export function getIconComponent(name?: string): LucideIcon {
@@ -60,5 +66,7 @@ export function detectCategoryIcon(categoryName: string): string {
   if (/(coffee|tea|drink|starbucks|cafe)/.test(lowerName)) return "Coffee";
   if (/(party|club|event|concert|music)/.test(lowerName)) return "Music";
   if (/(pet|dog|cat|vet)/.test(lowerName)) return "Dog";
+  if (/(transfer|p2p|upi|send|split|lend|borrow)/.test(lowerName)) return "ArrowLeftRight";
+  if (/(friend|peer|family|person|contact)/.test(lowerName)) return "Users";
   return "Tag";
 }

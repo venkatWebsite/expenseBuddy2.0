@@ -1,0 +1,212 @@
+package com.expense_buddy.app.upi;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.util.HashSet;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Private on-device store (MODE_PRIVATE, allowBackup=false) for optional UPI tracking settings
+ * and the bounded FIFO queue of sanitized detected transactions. Raw notification text is never
+ * written to disk.
+ */
+public final class UpiStore {
+
+    private static final String PREFS_NAME = "expense_buddy_upi_prefs";
+    private static final String KEY_ENABLED = "enabled";
+    private static final String KEY_TRACK_INCOME = "track_income";
+    private static final String KEY_ENABLED_PACKAGES = "enabled_packages";
+    private static final String KEY_PENDING_QUEUE = "pending_queue";
+    private static final String KEY_RECENT_FINGERPRINTS = "recent_fingerprints";
+
+    private static final int MAX_QUEUE_SIZE = 100;
+    private static final int MAX_FINGERPRINTS = 100;
+    private static final long FINGERPRINT_TTL_MS = 5 * 60 * 1000L; // 5 minutes
+
+    private UpiStore() {}
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public static synchronized boolean isEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_ENABLED, false);
+    }
+
+    public static synchronized void setEnabled(Context context, boolean enabled) {
+        SharedPreferences.Editor editor = prefs(context).edit().putBoolean(KEY_ENABLED, enabled);
+        if (!enabled) {
+            editor.remove(KEY_PENDING_QUEUE);
+        }
+        editor.apply();
+    }
+
+    public static synchronized boolean isTrackIncome(Context context) {
+        return prefs(context).getBoolean(KEY_TRACK_INCOME, true);
+    }
+
+    public static synchronized void setTrackIncome(Context context, boolean trackIncome) {
+        prefs(context).edit().putBoolean(KEY_TRACK_INCOME, trackIncome).apply();
+    }
+
+    public static synchronized Set<String> getEnabledPackages(Context context) {
+        Set<String> stored = prefs(context).getStringSet(KEY_ENABLED_PACKAGES, null);
+        if (stored == null) {
+            return new HashSet<>(UpiAppRegistry.getAll().keySet());
+        }
+        Set<String> filtered = new HashSet<>();
+        for (String pkg : stored) {
+            if (UpiAppRegistry.isAllowlisted(pkg)) {
+                filtered.add(pkg);
+            }
+        }
+        return filtered;
+    }
+
+    public static synchronized void setEnabledPackages(Context context, Set<String> packages) {
+        Set<String> filtered = new HashSet<>();
+        if (packages != null) {
+            for (String pkg : packages) {
+                if (UpiAppRegistry.isAllowlisted(pkg)) {
+                    filtered.add(pkg);
+                }
+            }
+        }
+        prefs(context).edit().putStringSet(KEY_ENABLED_PACKAGES, filtered).apply();
+    }
+
+    public static synchronized boolean isPackageAllowed(Context context, String packageName) {
+        if (!UpiAppRegistry.isAllowlisted(packageName)) return false;
+        return getEnabledPackages(context).contains(packageName);
+    }
+
+    public static synchronized boolean isDuplicateAndRecord(Context context, String fingerprint, long nowMs) {
+        if (fingerprint == null || fingerprint.isEmpty()) return false;
+        SharedPreferences sp = prefs(context);
+        JSONArray existing;
+        try {
+            existing = new JSONArray(sp.getString(KEY_RECENT_FINGERPRINTS, "[]"));
+        } catch (JSONException e) {
+            existing = new JSONArray();
+        }
+
+        JSONArray fresh = new JSONArray();
+        boolean found = false;
+        long cutoff = nowMs - FINGERPRINT_TTL_MS;
+
+        for (int i = 0; i < existing.length(); i++) {
+            JSONObject entry = existing.optJSONObject(i);
+            if (entry == null) continue;
+            long ts = entry.optLong("t", 0);
+            String fp = entry.optString("f", "");
+            if (ts >= cutoff && !fp.isEmpty()) {
+                if (fp.equals(fingerprint)) {
+                    found = true;
+                }
+                fresh.put(entry);
+            }
+        }
+
+        if (found) {
+            return true;
+        }
+
+        JSONObject item = new JSONObject();
+        try {
+            item.put("f", fingerprint);
+            item.put("t", nowMs);
+            fresh.put(item);
+        } catch (JSONException ignored) {
+            return false;
+        }
+
+        // Trim oldest entries if over max cap
+        JSONArray capped = new JSONArray();
+        int start = Math.max(0, fresh.length() - MAX_FINGERPRINTS);
+        for (int i = start; i < fresh.length(); i++) {
+            capped.put(fresh.opt(i));
+        }
+        sp.edit().putString(KEY_RECENT_FINGERPRINTS, capped.toString()).apply();
+        return false;
+    }
+
+    public static synchronized void enqueuePending(Context context, UpiNotificationParser.ParsedUpiNotification parsed) {
+        if (parsed == null) return;
+        SharedPreferences sp = prefs(context);
+        JSONArray queue;
+        try {
+            queue = new JSONArray(sp.getString(KEY_PENDING_QUEUE, "[]"));
+        } catch (JSONException e) {
+            queue = new JSONArray();
+        }
+
+        // Prevent duplicate queue insertion
+        for (int i = 0; i < queue.length(); i++) {
+            JSONObject existing = queue.optJSONObject(i);
+            if (existing != null && parsed.fingerprint.equals(existing.optString("fingerprint", ""))) {
+                return;
+            }
+        }
+
+        JSONObject json = toJson(parsed);
+        if (json == null) return;
+        queue.put(json);
+
+        JSONArray capped = new JSONArray();
+        int start = Math.max(0, queue.length() - MAX_QUEUE_SIZE);
+        for (int i = start; i < queue.length(); i++) {
+            capped.put(queue.opt(i));
+        }
+        sp.edit().putString(KEY_PENDING_QUEUE, capped.toString()).apply();
+    }
+
+    public static synchronized JSONArray drainPending(Context context) {
+        SharedPreferences sp = prefs(context);
+        JSONArray queue;
+        try {
+            queue = new JSONArray(sp.getString(KEY_PENDING_QUEUE, "[]"));
+        } catch (JSONException e) {
+            queue = new JSONArray();
+        }
+        sp.edit().remove(KEY_PENDING_QUEUE).apply();
+        return queue;
+    }
+
+    public static synchronized int getPendingCount(Context context) {
+        try {
+            return new JSONArray(prefs(context).getString(KEY_PENDING_QUEUE, "[]")).length();
+        } catch (JSONException e) {
+            return 0;
+        }
+    }
+
+    public static synchronized void clearPending(Context context) {
+        prefs(context).edit().remove(KEY_PENDING_QUEUE).apply();
+    }
+
+    public static synchronized void clearAll(Context context) {
+        prefs(context).edit().clear().apply();
+    }
+
+    public static JSONObject toJson(UpiNotificationParser.ParsedUpiNotification parsed) {
+        if (parsed == null) return null;
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("amount", parsed.amount);
+            obj.put("type", parsed.type);
+            obj.put("merchant", parsed.merchant);
+            obj.put("partyType", parsed.partyType);
+            obj.put("upiAppId", parsed.upiAppId);
+            obj.put("upiAppLabel", parsed.upiAppLabel);
+            obj.put("upiPackage", parsed.upiPackage);
+            obj.put("timestamp", parsed.timestamp);
+            obj.put("fingerprint", parsed.fingerprint);
+            return obj;
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+}

@@ -11,6 +11,11 @@ import {
   deleteTransaction,
   type Category,
 } from "@/lib/storage";
+import {
+  approvePendingUpiDraft,
+  getPendingUpiDraftById,
+  type PendingUpiTransaction,
+} from "@/lib/upi-storage";
 import { detectCategoryIcon, getIconComponent } from "@/lib/icons";
 import {
   cn,
@@ -39,6 +44,7 @@ export default function AddExpense() {
   const [showCustomInput, setShowCustomInput] = useState(false);
   const [newCatName, setNewCatName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [activeDraft, setActiveDraft] = useState<PendingUpiTransaction | null>(null);
 
   const profile = getProfile();
   const currency = profile?.currency || "₹";
@@ -61,6 +67,7 @@ export default function AddExpense() {
 
     const searchParams = new URLSearchParams(window.location.search);
     const typeParam = searchParams.get("type");
+    const draftId = searchParams.get("draftId");
     const initialType: "expense" | "income" =
       typeParam === "income" || typeParam === "expense" ? typeParam : "expense";
     setType(initialType);
@@ -79,6 +86,21 @@ export default function AddExpense() {
       setType(tx.type);
       const pool = tx.type === "income" ? [...INCOME_CATEGORIES, ...cats] : cats;
       setSelectedCategory(pool.find((c) => c.name === tx.category)?.id || pool[0]?.id || "");
+    } else if (draftId) {
+      const draft = getPendingUpiDraftById(draftId);
+      if (draft) {
+        setActiveDraft(draft);
+        setAmount(draft.amount.toString());
+        setNote(draft.merchant);
+        setDate(toLocalDateInputValue(new Date(draft.date)));
+        setType(draft.type);
+        const pool = draft.type === "income" ? [...INCOME_CATEGORIES, ...cats] : cats;
+        setSelectedCategory(pool.find((c) => c.name === draft.category)?.id || pool[0]?.id || "");
+      } else {
+        setSelectedCategory(
+          initialType === "income" ? INCOME_CATEGORIES[0].id : cats[0]?.id || "",
+        );
+      }
     } else {
       setSelectedCategory(
         initialType === "income" ? INCOME_CATEGORIES[0].id : cats[0]?.id || "",
@@ -155,6 +177,9 @@ export default function AddExpense() {
     if (editId) {
       updateTransaction(editId, txData);
       toast.success("Entry updated");
+    } else if (activeDraft) {
+      approvePendingUpiDraft(activeDraft.id, txData);
+      toast.success(`UPI ${activeDraft.type === "income" ? "income" : "expense"} saved!`);
     } else {
       saveTransaction({
         id: generateId(),

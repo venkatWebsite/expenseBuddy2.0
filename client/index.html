@@ -4,16 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Expense Buddy — Personal Expense Tracker &amp; Budget Planner</title>
-    <meta name="description" content="Track daily expenses, plan monthly budgets, visualize spending analytics, and export CSV/PDF reports privately on your device." />
+    <meta name="description" content="Track daily expenses, real-time UPI payments, monthly budgets, analytics, and CSV/PDF reports privately on your device." />
 
     <meta property="og:title" content="Expense Buddy" />
-    <meta property="og:description" content="Track daily expenses, plan budgets, and export CSV/PDF reports privately." />
+    <meta property="og:description" content="Track daily expenses, real-time UPI payments, budgets, and CSV/PDF reports privately." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/exBuddy_logo.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@ExpenseBuddy" />
     <meta name="twitter:title" content="Expense Buddy" />
-    <meta name="twitter:description" content="Track daily expenses, plan budgets, and export CSV/PDF reports privately." />
+    <meta name="twitter:description" content="Track daily expenses, real-time UPI payments, budgets, and CSV/PDF reports privately." />
     <meta name="twitter:image" content="/exBuddy_logo.png" />
     <meta name="theme-color" content="#059669" />
 
@@ -24,12 +24,19 @@
     <script>
       (function() {
         try {
-          const theme = localStorage.getItem('theme');
-          const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          const isDark = theme === 'dark' || (!theme && supportDarkMode);
+          var allowed = { emerald: 1, ocean: 1, teal: 1, amber: 1, rose: 1, slate: 1 };
+          var accent = localStorage.getItem('expense_tracker_accent_theme');
+          if (accent && allowed[accent]) {
+            document.documentElement.dataset.accent = accent;
+          } else {
+            document.documentElement.dataset.accent = 'emerald';
+          }
+          var theme = localStorage.getItem('theme');
+          var supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = theme === 'dark' || (!theme && supportDarkMode);
           if (isDark) {
             document.documentElement.classList.add('dark');
-            const meta = document.querySelector('meta[name="theme-color"]');
+            var meta = document.querySelector('meta[name="theme-color"]');
             if (meta) meta.setAttribute('content', '#0b1117');
           }
         } catch (e) {}

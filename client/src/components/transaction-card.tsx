@@ -2,6 +2,7 @@ import React, { useRef } from "react";
 import { Transaction } from "@/lib/mock-data";
 import { getProfile, deleteTransaction } from "@/lib/storage";
 import { getIconComponent } from "@/lib/icons";
+import UpiLogo from "@/components/upi-logo";
 import { cn, formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from "framer-motion";
@@ -160,9 +161,17 @@ export default function TransactionCard({
         </div>
 
         <div className="flex-1 min-w-0">
-          <h3 className="font-semibold text-sm text-foreground truncate leading-snug">
-            {transaction.category}
-          </h3>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h3 className="font-semibold text-sm text-foreground truncate leading-snug">
+              {transaction.category}
+            </h3>
+            {transaction.source === "upi" && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-secondary/80 border border-border/60 text-[9px] font-bold text-muted-foreground shrink-0">
+                <UpiLogo appId={transaction.upiAppId} size={13} className="rounded-[3px]" />
+                <span>{transaction.upiApp || "UPI"}</span>
+              </span>
+            )}
+          </div>
           <p className="text-xs text-muted-foreground font-normal truncate">
             {transaction.note}
           </p>

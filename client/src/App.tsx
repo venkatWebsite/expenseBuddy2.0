@@ -18,6 +18,7 @@ import {
   getAuthErrorMessage,
   handleAndroidAuthCallback,
 } from "@/lib/auth";
+import { startNativeUpiListeners } from "@/lib/upi-bridge";
 
 function ProtectedRoute({ component: Component, ...rest }: any) {
   const profile = getProfile();
@@ -27,6 +28,11 @@ function ProtectedRoute({ component: Component, ...rest }: any) {
 
 function NativeBridgeListeners() {
   const [location, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    return startNativeUpiListeners();
+  }, []);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
