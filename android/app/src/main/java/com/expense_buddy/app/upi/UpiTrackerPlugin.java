@@ -89,11 +89,13 @@ public class UpiTrackerPlugin extends Plugin {
     @PluginMethod
     public void setConfig(PluginCall call) {
         Context context = getContext();
-        if (call.hasOption("enabled")) {
-            UpiStore.setEnabled(context, Boolean.TRUE.equals(call.getBoolean("enabled", false)));
+        Boolean enabled = call.getBoolean("enabled");
+        if (enabled != null) {
+            UpiStore.setEnabled(context, enabled);
         }
-        if (call.hasOption("trackIncome")) {
-            UpiStore.setTrackIncome(context, Boolean.TRUE.equals(call.getBoolean("trackIncome", true)));
+        Boolean trackIncome = call.getBoolean("trackIncome");
+        if (trackIncome != null) {
+            UpiStore.setTrackIncome(context, trackIncome);
         }
         JSArray packagesArg = call.getArray("enabledPackages");
         if (packagesArg != null) {
