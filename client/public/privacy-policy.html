@@ -4,118 +4,175 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Privacy Policy — Expense Buddy</title>
+    <meta name="description" content="Privacy Policy and Security Practices for Expense Buddy (Android &amp; Web)." />
     <style>
       :root {
         color-scheme: light dark;
       }
       body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        max-width: 760px;
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        max-width: 780px;
         margin: 0 auto;
-        padding: 32px 20px 64px;
+        padding: 36px 20px 72px;
         line-height: 1.65;
         color: #1e293b;
+        background: #f6f8fa;
+      }
+      .card {
         background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 32px 28px;
+        box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.12);
       }
       h1 {
-        font-size: 2rem;
-        margin-bottom: 0.25rem;
+        font-size: 1.9rem;
+        margin: 0 0 0.35rem;
         color: #0f172a;
+        letter-spacing: -0.02em;
       }
       h2 {
         margin-top: 2rem;
-        font-size: 1.25rem;
+        font-size: 1.15rem;
         color: #0f172a;
         border-bottom: 1px solid #e2e8f0;
         padding-bottom: 0.35rem;
       }
+      ul {
+        padding-left: 1.25rem;
+      }
+      li {
+        margin-bottom: 0.45rem;
+      }
       .updated {
         color: #64748b;
-        font-size: 0.9rem;
-        margin-bottom: 2rem;
+        font-size: 0.88rem;
+        margin: 0 0 1.5rem;
+      }
+      .badge {
+        display: inline-block;
+        background: #d1fae5;
+        color: #065f46;
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 999px;
+        margin-bottom: 0.75rem;
       }
       a {
-        color: #0f766e;
+        color: #059669;
+        font-weight: 600;
       }
       @media (prefers-color-scheme: dark) {
         body {
-          background: #0f172a;
-          color: #e2e8f0;
+          background: #0b1117;
+          color: #cbd5e1;
+        }
+        .card {
+          background: #131b24;
+          border-color: #1f2a37;
+          box-shadow: none;
         }
         h1, h2 {
-          color: #f8fafc;
-          border-color: #334155;
+          color: #f1f5f9;
+          border-color: #1f2a37;
         }
         .updated {
           color: #94a3b8;
         }
+        .badge {
+          background: rgba(16, 185, 129, 0.16);
+          color: #6ee7b7;
+        }
         a {
-          color: #2dd4bf;
+          color: #34d399;
         }
       }
     </style>
   </head>
   <body>
-    <h1>Privacy Policy for Expense Buddy</h1>
-    <p class="updated">Effective date: January 1, 2027</p>
+    <main class="card">
+      <span class="badge">Expense Buddy v2.1.0</span>
+      <h1>Privacy Policy for Expense Buddy</h1>
+      <p class="updated">Effective date: January 1, 2027 · Package ID: <code>com.expense_buddy.app</code></p>
 
-    <p>
-      Expense Buddy ("the App") is a personal expense tracking application. This Privacy Policy
-      explains how information is handled when you use the App on Android or the web.
-    </p>
+      <p>
+        Expense Buddy ("the App") is a personal expense tracking and budgeting application developed
+        for Android and the web. This Privacy Policy explains exactly what data is collected, how
+        it is stored, the security measures protecting it, and the choices you control.
+      </p>
 
-    <h2>1. Data Storage (Local-First)</h2>
-    <p>
-      By default, all data you enter into Expense Buddy — including your display name, preferred
-      currency, monthly budget, custom categories, and expense transactions — is stored
-      <strong>locally on your device</strong> using browser/app local storage. We do not sell,
-      rent, or share your financial records with third parties or advertisers.
-    </p>
+      <h2>1. Data Storage (Local-First by Default)</h2>
+      <p>
+        All financial tracking data you enter into Expense Buddy — including your display name,
+        selected currency, optional monthly budget, custom categories, notification preferences,
+        and income/expense transactions — is stored <strong>locally on your device</strong>.
+      </p>
+      <ul>
+        <li>Expense Buddy does <strong>not</strong> connect to your bank accounts or request bank login credentials.</li>
+        <li>Expense Buddy does <strong>not</strong> upload your transactions to any cloud database or third-party server.</li>
+        <li>Expense Buddy does <strong>not</strong> collect receipt photos, contacts, location, camera, or microphone data.</li>
+      </ul>
 
-    <h2>2. Optional Google Sign-In</h2>
-    <p>
-      If you choose to use the optional "Sign in with Google" feature, basic account profile
-      information provided by Google OAuth (such as your name and email address) is used solely
-      to identify your session and sync your profile preferences with the Expense Buddy backend
-      service. You can use Expense Buddy completely offline without signing in.
-    </p>
+      <h2>2. Optional Google Sign-In</h2>
+      <p>
+        Expense Buddy works fully offline without creating an account. If you choose to use the
+        optional <strong>Sign in with Google</strong> feature:
+      </p>
+      <ul>
+        <li>We request only basic profile information (<code>profile</code> and <code>email</code> scopes) via Google OAuth 2.0 using a secure Chrome Custom Tab on Android.</li>
+        <li>This information is used solely to authenticate your session and remember your display name.</li>
+        <li>If the optional authentication backend is offline or unconfigured, you can continue using the entire App locally with no loss of functionality.</li>
+      </ul>
 
-    <h2>3. Exports (PDF / CSV)</h2>
-    <p>
-      When you export reports as PDF or CSV files, those files are generated directly on your
-      device and saved or shared only at your direction.
-    </p>
+      <h2>3. Exporting Reports (CSV &amp; PDF)</h2>
+      <p>
+        When you export your transactions as a CSV spreadsheet or PDF report (either for a single
+        month or all time), the file is generated <strong>directly on your device</strong>. On
+        Android, the file is placed in temporary app cache and handed to the system Share/Save sheet
+        so you control where it is stored or shared. Expense Buddy does not request broad external
+        storage permissions.
+      </p>
 
-    <h2>4. Third-Party Services &amp; Analytics</h2>
-    <p>
-      Expense Buddy does not display third-party ads and does not include third-party advertising
-      SDKs or cross-app tracking.
-    </p>
+      <h2>4. Security Measures</h2>
+      <ul>
+        <li><strong>HTTPS Only:</strong> Cleartext HTTP traffic is disabled on Android (<code>usesCleartextTraffic="false"</code>).</li>
+        <li><strong>No Device Backups:</strong> Automatic Android ADB/cloud backup is disabled (<code>allowBackup="false"</code>) to help prevent unauthorized copying of your local financial records.</li>
+        <li><strong>OAuth Protections:</strong> Signed CSRF <code>state</code> verification, single-use short-lived mobile exchange codes (2-minute TTL), HMAC-SHA256 bearer tokens, and rate limiting protect optional sign-in endpoints.</li>
+        <li><strong>Strict Web Security:</strong> Production backend enforces HSTS, Content-Security-Policy (CSP), <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: DENY</code>, strict CORS allowlisting, and CSV formula-injection protection.</li>
+      </ul>
 
-    <h2>5. Deleting Your Data</h2>
-    <p>
-      You can delete your locally stored data at any time by clearing the app's data or
-      uninstalling Expense Buddy from your device, or by using the profile reset option inside the
-      app. To request deletion of any backend account data associated with optional Google Sign-In,
-      contact us at the email address below.
-    </p>
+      <h2>5. Third-Party Services, Ads &amp; Analytics</h2>
+      <p>
+        Expense Buddy contains <strong>no third-party ads</strong>, <strong>no advertising SDKs</strong>,
+        and <strong>no cross-app tracking</strong>. We do not sell, rent, or trade your personal or
+        financial data with anyone.
+      </p>
 
-    <h2>6. Children's Privacy</h2>
-    <p>
-      Expense Buddy is not directed to children under the age of 13, and we do not knowingly
-      collect personal information from children.
-    </p>
+      <h2>6. Deleting Your Data</h2>
+      <ul>
+        <li><strong>On-device data:</strong> Delete individual transactions at any time, use <strong>Log Out</strong> in Profile to clear local data, or clear app storage / uninstall Expense Buddy.</li>
+        <li><strong>Optional Google Sign-In account data:</strong> Email us at the address below to request deletion of any account record associated with your Google Sign-In.</li>
+      </ul>
 
-    <h2>7. Changes to This Policy</h2>
-    <p>
-      We may update this Privacy Policy from time to time. Any changes will be posted on this page
-      with an updated effective date.
-    </p>
+      <h2>7. Children's Privacy</h2>
+      <p>
+        Expense Buddy is not directed to children under the age of 13 (or the minimum age required
+        by local law), and we do not knowingly collect personal information from children.
+      </p>
 
-    <h2>8. Contact Us</h2>
-    <p>
-      If you have questions about this Privacy Policy, please contact:
-      <a href="mailto:venkatraman37@gmail.com">venkatraman37@gmail.com</a>
-    </p>
+      <h2>8. Changes to This Policy</h2>
+      <p>
+        We may update this Privacy Policy as new features are introduced. Updates will be posted on
+        this page with a revised effective date.
+      </p>
+
+      <h2>9. Contact Us</h2>
+      <ul>
+        <li><strong>Developer:</strong> Venkat (Individual Developer)</li>
+        <li><strong>Email:</strong> <a href="mailto:venkatraman37@gmail.com">venkatraman37@gmail.com</a></li>
+        <li><strong>Location:</strong> India</li>
+      </ul>
+    </main>
   </body>
 </html>

@@ -3,30 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <title>Expense Buddy</title>
+    <title>Expense Buddy — Personal Expense Tracker &amp; Budget Planner</title>
+    <meta name="description" content="Track daily expenses, plan monthly budgets, visualize spending analytics, and export CSV/PDF reports privately on your device." />
 
     <meta property="og:title" content="Expense Buddy" />
-    <meta property="og:description" content="Track your daily expenses with ease." />
+    <meta property="og:description" content="Track daily expenses, plan budgets, and export CSV/PDF reports privately." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/exBuddy_logo.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@ExpenseBuddy" />
     <meta name="twitter:title" content="Expense Buddy" />
-    <meta name="twitter:description" content="Track your daily expenses with ease." />
+    <meta name="twitter:description" content="Track daily expenses, plan budgets, and export CSV/PDF reports privately." />
     <meta name="twitter:image" content="/exBuddy_logo.png" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#059669" />
 
     <link rel="icon" type="image/png" href="/exBuddy_logo.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <script>
       (function() {
         try {
           const theme = localStorage.getItem('theme');
           const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (theme === 'dark' || (!theme && supportDarkMode)) {
+          const isDark = theme === 'dark' || (!theme && supportDarkMode);
+          if (isDark) {
             document.documentElement.classList.add('dark');
+            const meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#0b1117');
           }
         } catch (e) {}
       })();

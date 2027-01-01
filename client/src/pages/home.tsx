@@ -159,19 +159,19 @@ export default function Home() {
         </AnimatePresence>
 
         {/* Header */}
-        <header className="flex items-center justify-between mb-8 pt-4">
-          <Link href="/profile" className="flex items-center gap-4 group">
+        <header className="flex items-center justify-between mb-6 pt-3">
+          <Link href="/profile" className="flex items-center gap-3.5 group">
             <div className="relative">
-              <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center border border-primary/20 rotate-3 group-hover:rotate-0 transition-transform">
-                <span className="font-bold text-primary text-lg -rotate-3 group-hover:rotate-0 transition-transform">
+              <div className="w-11 h-11 rounded-2xl bg-primary/12 flex items-center justify-center border border-primary/20 transition-transform group-active:scale-95">
+                <span className="font-bold text-primary text-base">
                   {profile?.name?.charAt(0).toUpperCase() || "U"}
                 </span>
               </div>
-              <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 border-2 border-background rounded-full" />
+              <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 border-background rounded-full" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground font-medium">{greeting}</p>
-              <h2 className="text-base font-bold font-heading">{profile?.name || "User"}</h2>
+              <p className="text-[11px] text-muted-foreground font-medium leading-tight">{greeting}</p>
+              <h2 className="text-base font-bold font-heading leading-tight">{profile?.name || "User"}</h2>
             </div>
           </Link>
           <div className="flex items-center gap-2">
@@ -179,7 +179,7 @@ export default function Home() {
               aria-label="Select month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="bg-secondary/50 border border-border/50 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none"
+              className="bg-card border border-border rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/25 shadow-sm"
             >
               {availableMonths.map((m) => (
                 <option key={m} value={m}>
@@ -191,41 +191,40 @@ export default function Home() {
               type="button"
               onClick={handleBellClick}
               aria-label="View alerts"
-              className="relative w-10 h-10 rounded-2xl bg-secondary/50 border border-border/50 flex items-center justify-center text-foreground hover:bg-secondary transition-all active:scale-95"
+              className="relative w-10 h-10 rounded-xl bg-card border border-border flex items-center justify-center text-foreground hover:bg-secondary/70 transition-all active:scale-95 shadow-sm"
             >
-              <Bell className="w-5 h-5" />
+              <Bell className="w-4 h-4" />
               {showWarning && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500" />
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-card" />
               )}
             </button>
           </div>
         </header>
 
-        {/* Balance Card - Elevated Design */}
+        {/* Balance Card — Tactile Obsidian/Emerald Fintech Surface */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          className="relative overflow-hidden bg-zinc-950 rounded-[32px] p-7 text-white shadow-2xl shadow-black/20 mb-8"
+          className="balance-hero relative overflow-hidden rounded-[28px] p-6 text-white mb-7 border border-white/10"
         >
-          {/* Subtle gradient overlay */}
-          <div className="absolute inset-0 bg-gradient-to-br from-primary/30 to-transparent pointer-events-none" />
-
           <div className="relative z-10">
-            <div className="flex justify-between items-start mb-3">
-              <p className="text-zinc-400 text-sm font-medium tracking-wide">TOTAL BALANCE</p>
+            <div className="flex justify-between items-center mb-2">
+              <p className="text-slate-300/80 text-[11px] font-semibold tracking-[0.14em] uppercase">
+                Total Balance
+              </p>
               <Link href="/profile" aria-label="Open profile">
-                <UserCircle className="w-5 h-5 text-zinc-500 cursor-pointer hover:text-zinc-300 transition-colors" />
+                <UserCircle className="w-5 h-5 text-slate-400 cursor-pointer hover:text-white transition-colors" />
               </Link>
             </div>
-            <h1 className="text-4xl font-bold font-heading mb-6 tracking-tight">
+            <h1 className="money text-[36px] leading-none font-extrabold font-heading mb-6 tracking-tight">
               {formatCurrency(totalBalance, currency, { showDecimals: true })}
             </h1>
 
             {monthlyBudget && (
-              <div className="mb-6">
-                <div className="flex justify-between text-[11px] font-medium text-zinc-400 mb-1.5">
+              <div className="mb-5">
+                <div className="flex justify-between text-[11px] font-medium text-slate-300 mb-1.5">
                   <span>Monthly Budget</span>
-                  <span className={overBudget ? "text-rose-400 font-bold" : "text-zinc-300"}>
+                  <span className={cn("money", overBudget ? "text-rose-400 font-bold" : "text-emerald-300")}>
                     {formatCurrency(expense, currency)} / {formatCurrency(monthlyBudget, currency)}
                   </span>
                 </div>
@@ -242,30 +241,30 @@ export default function Home() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3">
               <Link href="/add?type=income">
-                <div className="bg-white/5 border border-white/10 p-3 rounded-2xl backdrop-blur-sm cursor-pointer hover:bg-white/10 transition-all">
-                  <div className="flex items-center gap-2 mb-1">
-                    <div className="w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400">
-                      <TrendingUp className="w-3 h-3" />
+                <div className="bg-white/[0.06] border border-white/10 p-3.5 rounded-2xl backdrop-blur-sm cursor-pointer hover:bg-white/[0.1] active:scale-[0.98] transition-all">
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <div className="w-6 h-6 rounded-lg bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+                      <TrendingUp className="w-3.5 h-3.5" />
                     </div>
-                    <p className="text-[11px] text-zinc-400 font-medium uppercase">Income</p>
+                    <p className="text-[11px] text-slate-300 font-medium">Income</p>
                   </div>
-                  <p className="text-sm font-bold text-emerald-400">
+                  <p className="money text-base font-bold text-emerald-400">
                     {formatCurrency(income, currency)}
                   </p>
                 </div>
               </Link>
 
               <Link href="/add?type=expense">
-                <div className="bg-white/5 border border-white/10 p-3 rounded-2xl backdrop-blur-sm cursor-pointer hover:bg-white/10 transition-all">
-                  <div className="flex items-center gap-2 mb-1">
-                    <div className="w-5 h-5 rounded-full bg-rose-500/20 flex items-center justify-center text-rose-400">
-                      <TrendingDown className="w-3 h-3" />
+                <div className="bg-white/[0.06] border border-white/10 p-3.5 rounded-2xl backdrop-blur-sm cursor-pointer hover:bg-white/[0.1] active:scale-[0.98] transition-all">
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <div className="w-6 h-6 rounded-lg bg-rose-500/20 flex items-center justify-center text-rose-400">
+                      <TrendingDown className="w-3.5 h-3.5" />
                     </div>
-                    <p className="text-[11px] text-zinc-400 font-medium uppercase">Expenses</p>
+                    <p className="text-[11px] text-slate-300 font-medium">Expenses</p>
                   </div>
-                  <p className="text-sm font-bold text-rose-400">
+                  <p className="money text-base font-bold text-rose-400">
                     {formatCurrency(expense, currency)}
                   </p>
                 </div>

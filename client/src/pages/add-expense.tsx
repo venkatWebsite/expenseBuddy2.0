@@ -245,10 +245,26 @@ export default function AddExpense() {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className="text-5xl font-bold bg-transparent border-none outline-none w-full max-w-[260px] text-center placeholder:text-muted-foreground/20 font-heading appearance-none"
+                className="money text-5xl font-extrabold bg-transparent border-none outline-none w-full max-w-[260px] text-center placeholder:text-muted-foreground/25 font-heading appearance-none"
                 autoFocus
                 required
               />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
+              {[100, 500, 1000, 2000].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    const current = Number.parseFloat(amount) || 0;
+                    setAmount(String(Math.round((current + preset) * 100) / 100));
+                  }}
+                  className="money px-3 py-1 rounded-full bg-secondary/70 hover:bg-accent hover:text-accent-foreground text-[11px] font-semibold text-muted-foreground transition-colors active:scale-95"
+                >
+                  +{currency}{preset.toLocaleString()}
+                </button>
+              ))}
             </div>
           </div>
 

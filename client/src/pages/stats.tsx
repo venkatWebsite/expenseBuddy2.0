@@ -45,8 +45,8 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 
 const CATEGORY_COLORS = [
-  "#F97316", "#3B82F6", "#EC4899", "#EAB308", "#A855F7", "#22C55E",
-  "#06B6D4", "#EF4444", "#8B5CF6", "#F43F5E", "#10B981", "#6366F1",
+  "#10B981", "#0EA5E9", "#F59E0B", "#F43F5E", "#14B8A6", "#F97316",
+  "#0284C7", "#EAB308", "#EC4899", "#22C55E", "#64748B", "#06B6D4",
 ];
 
 export default function Stats() {

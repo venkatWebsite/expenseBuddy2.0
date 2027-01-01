@@ -147,12 +147,12 @@ export default function TransactionCard({
         onDrag={handleDrag}
         onDragEnd={handleDragEnd}
         onClick={handleCardClick}
-        className="relative z-10 group flex items-center gap-4 p-5 bg-card rounded-3xl border border-border/50 shadow-sm active:scale-[0.98] transition-colors hover:bg-secondary/10 cursor-pointer touch-pan-y"
+        className="relative z-10 group flex items-center gap-3.5 p-4 bg-card rounded-2xl border border-border/70 shadow-sm active:scale-[0.985] transition-all hover:border-primary/25 cursor-pointer touch-pan-y"
         data-testid={`transaction-card-${transaction.id}`}
       >
         <div
           className={cn(
-            "w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm",
+            "w-11 h-11 rounded-xl flex items-center justify-center shrink-0",
             transaction.color,
           )}
         >
@@ -160,21 +160,25 @@ export default function TransactionCard({
         </div>
 
         <div className="flex-1 min-w-0">
-          <h3 className="font-bold text-sm text-foreground truncate mb-0.5">{transaction.category}</h3>
-          <p className="text-xs text-muted-foreground font-medium truncate opacity-70">{transaction.note}</p>
+          <h3 className="font-semibold text-sm text-foreground truncate leading-snug">
+            {transaction.category}
+          </h3>
+          <p className="text-xs text-muted-foreground font-normal truncate">
+            {transaction.note}
+          </p>
         </div>
 
         <div className="text-right shrink-0">
           <p
             className={cn(
-              "font-bold font-heading text-base",
-              transaction.type === "income" ? "text-emerald-500" : "text-foreground",
+              "money font-bold font-heading text-sm",
+              transaction.type === "income" ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
             )}
           >
             {transaction.type === "income" ? "+" : "-"}
             {formatCurrency(transaction.amount, currency)}
           </p>
-          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-tight">
+          <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
             {format(new Date(transaction.date), "MMM d")}
           </p>
         </div>

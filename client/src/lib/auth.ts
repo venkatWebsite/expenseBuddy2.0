@@ -46,6 +46,8 @@ export function authFetch(path: string, init: RequestInit = {}): Promise<Respons
 
 export function getAuthErrorMessage(code: string | null): string | null {
   switch (code) {
+    case "service_unavailable":
+      return "Cloud Sign-In is temporarily unavailable (backend server offline). Continue below with your name — all expenses stay safely on your device.";
     case "oauth_not_configured":
       return "Google Sign-In is not configured on the server yet. You can continue with your name below.";
     case "invalid_state":
@@ -60,15 +62,53 @@ export function getAuthErrorMessage(code: string | null): string | null {
   }
 }
 
-export async function startGoogleSignIn(): Promise<void> {
+export async function checkAuthServiceAvailability(): Promise<
+  { available: true } | { available: false; reason: "service_unavailable" | "oauth_not_configured" }
+> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/health`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { available: false, reason: "service_unavailable" };
+    }
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      return { available: false, reason: "service_unavailable" };
+    }
+    const data = await res.json();
+    if (!data?.ok) {
+      return { available: false, reason: "service_unavailable" };
+    }
+    if (data.oauthConfigured === false) {
+      return { available: false, reason: "oauth_not_configured" };
+    }
+    return { available: true };
+  } catch {
+    return { available: false, reason: "service_unavailable" };
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+export async function startGoogleSignIn(): Promise<{ ok: true } | { ok: false; error: string }> {
+  const health = await checkAuthServiceAvailability();
+  if (!health.available) {
+    return { ok: false, error: health.reason };
+  }
+
   const baseAuthUrl = getGoogleAuthUrl();
   if (Capacitor.isNativePlatform()) {
     const sep = baseAuthUrl.includes("?") ? "&" : "?";
     const nativeUrl = `${baseAuthUrl}${sep}platform=android`;
     await Browser.open({ url: nativeUrl, presentationStyle: "popover" });
-    return;
+    return { ok: true };
   }
   window.location.href = baseAuthUrl;
+  return { ok: true };
 }
 
 export async function handleAndroidAuthCallback(

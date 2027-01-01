@@ -28,87 +28,89 @@
   --color-chart-3: hsl(var(--chart-3));
   --color-chart-4: hsl(var(--chart-4));
   --color-chart-5: hsl(var(--chart-5));
-  
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
 
-  --font-sans: "Inter", sans-serif;
-  --font-heading: "Outfit", sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: "Plus Jakarta Sans", "Inter", sans-serif;
 }
 
+/* Light Mode — Warm Alabaster & Deep Emerald Fintech Palette */
 :root {
-  --background: 210 20% 98%;
-  --foreground: 224 71.4% 4.1%;
-  
-  --card: 0 0% 100%;
-  --card-foreground: 224 71.4% 4.1%;
-  
-  --popover: 0 0% 100%;
-  --popover-foreground: 224 71.4% 4.1%;
-  
-  --primary: 262 83% 58%; /* Vibrant Violet */
-  --primary-foreground: 210 20% 98%;
-  
-  --secondary: 220 14% 96%;
-  --secondary-foreground: 220.9 39.3% 11%;
-  
-  --muted: 220 14.3% 95.9%;
-  --muted-foreground: 220 8.9% 46.1%;
-  
-  --accent: 220 14.3% 95.9%;
-  --accent-foreground: 220.9 39.3% 11%;
-  
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 210 20% 98%;
+  --background: 210 33% 97%;
+  --foreground: 222 47% 11%;
 
-  --border: 220 13% 91%;
-  --input: 220 13% 91%;
-  --ring: 262 83% 58%;
-  
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+
+  --primary: 160 84% 31%; /* Rich Emerald (#0C9165) */
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 210 24% 93%;
+  --secondary-foreground: 222 47% 15%;
+
+  --muted: 210 24% 93%;
+  --muted-foreground: 215 16% 42%;
+
+  --accent: 156 54% 93%;
+  --accent-foreground: 160 84% 22%;
+
+  --destructive: 350 84% 55%;
+  --destructive-foreground: 0 0% 100%;
+
+  --border: 214 24% 89%;
+  --input: 214 24% 89%;
+  --ring: 160 84% 31%;
+
   --radius: 1rem;
 
-  --chart-1: 262 83% 58%;
-  --chart-2: 173 58% 39%;
-  --chart-3: 197 37% 24%;
-  --chart-4: 43 74% 66%;
-  --chart-5: 27 87% 67%;
+  --chart-1: 160 84% 39%;
+  --chart-2: 205 84% 48%;
+  --chart-3: 32 95% 52%;
+  --chart-4: 342 82% 58%;
+  --chart-5: 192 80% 42%;
 }
 
+/* Dark Mode — Deep Obsidian Slate & Crisp Emerald (no purple-on-dark) */
 [data-theme='dark'], .dark {
-  --background: 224 71.4% 4.1%;
-  --foreground: 210 20% 98%;
-  
-  --card: 224 71.4% 4.1%;
-  --card-foreground: 210 20% 98%;
-  
-  --popover: 224 71.4% 4.1%;
-  --popover-foreground: 210 20% 98%;
-  
-  --primary: 263 70% 50%;
-  --primary-foreground: 210 20% 98%;
-  
-  --secondary: 215 27.9% 16.9%;
-  --secondary-foreground: 210 20% 98%;
-  
-  --muted: 215 27.9% 16.9%;
-  --muted-foreground: 217.9 10.6% 64.9%;
-  
-  --accent: 215 27.9% 16.9%;
-  --accent-foreground: 210 20% 98%;
-  
-  --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 210 20% 98%;
-  
-  --border: 215 27.9% 16.9%;
-  --input: 215 27.9% 16.9%;
-  --ring: 263 70% 50%;
-  
-  --chart-1: 262 83% 58%;
-  --chart-2: 173 58% 39%;
-  --chart-3: 197 37% 24%;
-  --chart-4: 43 74% 66%;
-  --chart-5: 27 87% 67%;
+  --background: 212 36% 7%;
+  --foreground: 210 40% 96%;
+
+  --card: 212 30% 11%;
+  --card-foreground: 210 40% 96%;
+
+  --popover: 212 30% 11%;
+  --popover-foreground: 210 40% 96%;
+
+  --primary: 160 72% 43%; /* Luminous Jade Emerald */
+  --primary-foreground: 212 36% 7%;
+
+  --secondary: 213 24% 16%;
+  --secondary-foreground: 210 40% 95%;
+
+  --muted: 213 24% 16%;
+  --muted-foreground: 214 16% 62%;
+
+  --accent: 160 35% 15%;
+  --accent-foreground: 160 72% 68%;
+
+  --destructive: 350 75% 58%;
+  --destructive-foreground: 0 0% 100%;
+
+  --border: 213 22% 19%;
+  --input: 213 22% 19%;
+  --ring: 160 72% 43%;
+
+  --chart-1: 160 72% 46%;
+  --chart-2: 205 84% 58%;
+  --chart-3: 35 95% 58%;
+  --chart-4: 342 82% 64%;
+  --chart-5: 192 80% 50%;
 }
 
 @layer base {
@@ -117,13 +119,35 @@
   }
   body {
     @apply font-sans antialiased bg-background text-foreground selection:bg-primary/20;
-    /* Mobile app feel */
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
   }
   h1, h2, h3, h4, h5, h6 {
     @apply font-heading tracking-tight;
   }
+}
+
+/* Tactile fintech balance hero surface */
+.balance-hero {
+  background:
+    radial-gradient(120% 90% at 92% -10%, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0) 58%),
+    radial-gradient(90% 80% at -10% 110%, rgba(14, 165, 233, 0.14) 0%, rgba(14, 165, 233, 0) 55%),
+    linear-gradient(145deg, #0d151d 0%, #111c27 52%, #0a1218 100%);
+  box-shadow:
+    0 24px 44px -18px rgba(6, 24, 18, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.onboarding-hero {
+  background:
+    radial-gradient(110% 70% at 50% -8%, rgba(16, 185, 129, 0.34) 0%, rgba(16, 185, 129, 0) 60%),
+    radial-gradient(90% 70% at 85% 95%, rgba(6, 95, 70, 0.42) 0%, rgba(6, 95, 70, 0) 58%),
+    linear-gradient(170deg, #062118 0%, #0b2220 45%, #0b1117 100%);
+}
+
+/* Refined tabular financial numerals */
+.money {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Hide scrollbar for clean mobile look but allow scroll */
