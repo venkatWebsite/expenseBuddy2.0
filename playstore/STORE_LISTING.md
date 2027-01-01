@@ -7,7 +7,7 @@ Use the copy and assets below when creating your listing in **Google Play Consol
 ## App Details
 
 - **App Name (max 30 chars):** `Expense Buddy`
-- **Package Name (`applicationId`):** `com.expensebuddy.app`
+- **Package Name (`applicationId`):** `com.expense_buddy.app`
 - **Default Language:** English (India / United States)
 - **Category:** Finance
 - **Tags:** Expense Tracker, Budget, Personal Finance
@@ -79,6 +79,6 @@ Once you've created the app and uploaded your **first** `.aab` manually in Play 
 2. `ANDROID_KEYSTORE_PASSWORD`
 3. `ANDROID_KEY_ALIAS`
 4. `ANDROID_KEY_PASSWORD`
-5. `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` — service account JSON key linked in **Play Console → Users and permissions** with release permissions for `com.expensebuddy.app`
+5. `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` — service account JSON key linked in **Play Console → Users and permissions** with release permissions for `com.expense_buddy.app`
 
 When `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is set, `.github/workflows/android-build.yml` automatically uploads `expense-buddy-release.aab` to the **internal** testing track on Google Play.

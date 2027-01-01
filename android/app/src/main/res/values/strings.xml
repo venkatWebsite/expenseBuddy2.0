@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Expense Buddy</string>
     <string name="title_activity_main">Expense Buddy</string>
-    <string name="package_name">com.expensebuddy.app</string>
-    <string name="custom_url_scheme">com.expensebuddy.app</string>
+    <string name="package_name">com.expense_buddy.app</string>
+    <string name="custom_url_scheme">com.expense_buddy.app</string>
 </resources>
