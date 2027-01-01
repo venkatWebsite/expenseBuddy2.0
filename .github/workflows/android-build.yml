@@ -129,7 +129,7 @@ jobs:
             - **expense-buddy-release.apk** — Download and install directly on Android devices
             - **expense-buddy-release.aab** — Android App Bundle for Google Play Console
 
-            **Package ID:** `com.expensebuddy.app`
+            **Package ID:** `com.expense_buddy.app`
             **Signing mode:** `${{ steps.signing.outputs.mode }}` (`ephemeral` means signed with a temporary CI keystore for testing; add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` repository secrets for permanent Play Store signing).
           files: |
             release-outputs/expense-buddy-release.apk
@@ -154,7 +154,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.expensebuddy.app
+          packageName: com.expense_buddy.app
           releaseFiles: release-outputs/expense-buddy-release.aab
           track: internal
           status: completed

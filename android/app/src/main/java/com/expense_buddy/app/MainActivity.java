@@ -1,4 +1,4 @@
-package com.expensebuddy.app;
+package com.expense_buddy.app;
 
 import com.getcapacitor.BridgeActivity;
 
