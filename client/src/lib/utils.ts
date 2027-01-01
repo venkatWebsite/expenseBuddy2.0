@@ -1,18 +1,23 @@
+import { Capacitor } from "@capacitor/core";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+
+const DEFAULT_REMOTE_API_URL = "https://expensebuddy-api.onrender.com";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
 /**
- * Resolve API base URL for split frontend/backend deployments.
- * Uses VITE_API_BASE_URL when configured, relative paths in local dev,
- * and falls back to empty string (same-origin) unless explicitly configured.
+ * Resolve API base URL for split frontend/backend and Capacitor native deployments.
+ * Uses VITE_API_BASE_URL when configured, falls back to the Render API on native
+ * builds (where window.location is https://localhost), and uses same-origin on web.
  */
 export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;
-  return configured ? configured.replace(/\/+$/, "") : "";
+  if (configured) return configured.replace(/\/+$/, "");
+  if (Capacitor.isNativePlatform()) return DEFAULT_REMOTE_API_URL;
+  return "";
 }
 
 export function getGoogleAuthUrl(): string {
@@ -20,7 +25,7 @@ export function getGoogleAuthUrl(): string {
   if (base) return `${base}/auth/google`;
   return import.meta.env.DEV
     ? "/api/auth/google"
-    : "https://expensebuddy-api.onrender.com/auth/google";
+    : `${DEFAULT_REMOTE_API_URL}/auth/google`;
 }
 
 /**

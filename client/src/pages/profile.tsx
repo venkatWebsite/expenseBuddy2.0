@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import MobileContainer from "@/components/layout/mobile-container";
 import BottomNav from "@/components/ui/bottom-nav";
-import { clearUserStorage, getProfile, saveProfile } from "@/lib/storage";
-import { getApiBaseUrl } from "@/lib/utils";
+import { clearUserStorage, getProfile, getTransactions, saveProfile } from "@/lib/storage";
+import { authFetch, performLogout } from "@/lib/auth";
+import { exportTransactionsToCsv } from "@/lib/export";
 import {
   ArrowLeft,
   User,
@@ -13,6 +14,7 @@ import {
   Sun,
   Moon,
   Wallet,
+  Download,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -32,15 +34,14 @@ export default function Profile() {
     document.documentElement.classList.contains("dark"),
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
     let active = true;
     const checkSession = async () => {
       try {
-        const res = await fetch(`${getApiBaseUrl()}/api/auth/user`, {
-          credentials: "include",
-        });
+        const res = await authFetch("/api/auth/user");
         if (!res.ok) return;
         const data = await res.json();
         if (active && data?.user) {
@@ -98,11 +99,9 @@ export default function Profile() {
       // Only call backend sync when user is confirmed authenticated
       if (isAuthenticated && trimmedName !== profile?.name) {
         try {
-          const apiBase = getApiBaseUrl();
-          const response = await fetch(`${apiBase}/api/auth/update-profile`, {
+          const response = await authFetch("/api/auth/update-profile", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            credentials: "include",
             body: JSON.stringify({ name: trimmedName }),
           });
 
@@ -131,19 +130,33 @@ export default function Profile() {
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      const apiBase = getApiBaseUrl();
-      await fetch(`${apiBase}/api/auth/logout`, {
-        method: "GET",
-        credentials: "include",
-      });
-    } catch {
-      // Ignore network errors when clearing local state
-    } finally {
-      clearUserStorage();
-      setLocation("/welcome");
+  const handleBackupCsv = async () => {
+    const allTx = getTransactions();
+    if (allTx.length === 0) {
+      toast.info("No transactions to export yet");
+      return;
     }
+
+    setIsExporting(true);
+    try {
+      const result = await exportTransactionsToCsv(allTx, "All_Time_Backup");
+      toast.success(
+        result === "shared"
+          ? "Backup CSV ready — choose Save to Files or Share"
+          : "Backup CSV downloaded",
+      );
+    } catch (err) {
+      console.error("[Backup CSV] Error:", err);
+      toast.error("Failed to export backup CSV");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await performLogout();
+    clearUserStorage();
+    setLocation("/welcome");
   };
 
   return (
@@ -173,7 +186,9 @@ export default function Profile() {
               </div>
             </div>
             <h3 className="text-xl font-bold font-heading">{name.trim() || "User"}</h3>
-            <p className="text-sm text-muted-foreground">Personal Account</p>
+            <p className="text-sm text-muted-foreground">
+              {isAuthenticated ? "Google Connected" : "Local Account"}
+            </p>
           </div>
 
           <div className="bg-background rounded-[32px] p-7 shadow-sm border border-border/50 space-y-6">
@@ -303,6 +318,22 @@ export default function Profile() {
                     notificationsEnabled ? "right-1" : "left-1"
                   }`}
                 />
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={isExporting}
+              onClick={handleBackupCsv}
+              className="w-full p-4 rounded-2xl bg-secondary/20 flex items-center justify-between group hover:bg-secondary/40 transition-all disabled:opacity-60"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-background flex items-center justify-center text-primary/60 shadow-sm group-hover:scale-110 transition-transform">
+                  <Download className="w-5 h-5" />
+                </div>
+                <span className="text-sm font-bold">
+                  {isExporting ? "Exporting..." : "Export All Data (CSV)"}
+                </span>
               </div>
             </button>
 

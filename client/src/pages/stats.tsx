@@ -7,16 +7,20 @@ import { Transaction } from "@/lib/mock-data";
 import { getIconComponent } from "@/lib/icons";
 import {
   cn,
-  escapeCsvCell,
   formatCurrency,
   parseMonthKey,
 } from "@/lib/utils";
+import {
+  exportTransactionsToCsv,
+  exportTransactionsToPdf,
+} from "@/lib/export";
 import {
   PieChart as PieIcon,
   TrendingUp,
   BarChart3,
   Download,
   FileText,
+  Loader2,
 } from "lucide-react";
 import {
   PieChart,
@@ -38,8 +42,6 @@ import {
   isSameDay,
 } from "date-fns";
 import { motion } from "framer-motion";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import { toast } from "sonner";
 
 const CATEGORY_COLORS = [
@@ -53,6 +55,8 @@ export default function Stats() {
   const [tab, setTab] = useState<"breakdown" | "history">("breakdown");
   const [swipedId, setSwipedId] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"));
+  const [isExporting, setIsExporting] = useState<"csv" | "pdf" | null>(null);
+  const [exportScope, setExportScope] = useState<"month" | "all">("month");
 
   useEffect(() => {
     const sorted = [...getTransactions()].sort(
@@ -100,10 +104,10 @@ export default function Stats() {
 
   // Aggregate expenses by category, including any categories not present in customCats
   const customCats = useMemo(() => getCustomCategories(), []);
-  const categoryTotals = useMemo(() => {
+  const computeCategoryTotals = (expenseList: Transaction[]) => {
     const totals = new Map<string, { name: string; value: number; icon: string }>();
 
-    for (const tx of expenses) {
+    for (const tx of expenseList) {
       const existing = totals.get(tx.category);
       if (existing) {
         existing.value += tx.amount;
@@ -124,7 +128,12 @@ export default function Stats() {
         ...item,
         color: CATEGORY_COLORS[index % CATEGORY_COLORS.length],
       }));
-  }, [expenses, customCats]);
+  };
+
+  const categoryTotals = useMemo(
+    () => computeCategoryTotals(expenses),
+    [expenses, customCats],
+  );
 
   // Bar Chart Data (Daily for selected month, local timezone)
   const barData = useMemo(() => {
@@ -154,148 +163,77 @@ export default function Stats() {
     toast.success("Transaction deleted");
   };
 
-  const handleExportCSV = () => {
-    if (monthTransactions.length === 0) {
-      toast.info("No transactions to export for this month");
+  const exportList = exportScope === "all" ? transactions : monthTransactions;
+  const exportLabel =
+    exportScope === "all"
+      ? "All_Time"
+      : format(parseMonthKey(selectedMonth), "MMMM yyyy");
+
+  const handleExportCSV = async () => {
+    if (exportList.length === 0) {
+      toast.info(
+        exportScope === "all"
+          ? "No transactions to export yet"
+          : "No transactions to export for this month",
+      );
       return;
     }
 
-    const headers = ["Date", "Type", "Category", "Amount", "Note"];
-    const rows = monthTransactions.map((t) => [
-      escapeCsvCell(format(new Date(t.date), "yyyy-MM-dd")),
-      escapeCsvCell(t.type),
-      escapeCsvCell(t.category),
-      escapeCsvCell(t.amount.toFixed(2)),
-      escapeCsvCell(t.note || ""),
-    ]);
-
-    const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `expenses_${selectedMonth}.csv`);
-    link.style.visibility = "hidden";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success("CSV exported");
+    setIsExporting("csv");
+    try {
+      const result = await exportTransactionsToCsv(exportList, exportLabel);
+      toast.success(
+        result === "shared"
+          ? "CSV ready — choose Save to Files or Share"
+          : "CSV downloaded",
+      );
+    } catch (err) {
+      console.error("[Export CSV] Error:", err);
+      toast.error("Failed to export CSV. Please try again.");
+    } finally {
+      setIsExporting(null);
+    }
   };
 
-  const handleExportPDF = () => {
-    if (monthTransactions.length === 0) {
-      toast.info("No transactions to export for this month");
+  const handleExportPDF = async () => {
+    if (exportList.length === 0) {
+      toast.info(
+        exportScope === "all"
+          ? "No transactions to export yet"
+          : "No transactions to export for this month",
+      );
       return;
     }
 
-    const doc = new jsPDF();
-    const monthName = format(parseMonthKey(selectedMonth), "MMMM yyyy");
-    const safeCurrency = currency === "₹" ? "Rs." : currency;
-    const safeUserName = (profile?.name || "User").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const expIncome = exportList
+      .filter((t) => t.type === "income")
+      .reduce((acc, t) => acc + t.amount, 0);
+    const expExpenses = exportList.filter((t) => t.type === "expense");
+    const expTotalExpense = expExpenses.reduce((acc, t) => acc + t.amount, 0);
+    const expCategories = computeCategoryTotals(expExpenses);
 
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(22);
-    doc.setTextColor(24, 24, 27);
-    doc.text("EXPENSE REPORT", 14, 22);
-
-    doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(100, 100, 100);
-    doc.text(`Prepared for: ${profile?.name || "User"}`, 14, 28);
-    doc.text(`Period: ${monthName}`, 14, 33);
-    doc.text(`Generated on: ${format(new Date(), "PPP p")}`, 14, 38);
-
-    // Summary Box
-    doc.setDrawColor(235, 235, 235);
-    doc.setFillColor(250, 250, 250);
-    doc.roundedRect(14, 45, 182, 35, 3, 3, "FD");
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(11);
-    doc.setTextColor(24, 24, 27);
-    doc.text("Financial Summary", 20, 52);
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.text("Total Income:", 20, 60);
-    doc.text(`${safeCurrency} ${income.toLocaleString()}`, 190, 60, { align: "right" });
-
-    doc.text("Total Expenses:", 20, 66);
-    doc.text(`${safeCurrency} ${totalExpense.toLocaleString()}`, 190, 66, { align: "right" });
-
-    doc.setFont("helvetica", "bold");
-    doc.text("Net Balance:", 20, 74);
-    doc.text(`${safeCurrency} ${totalBalance.toLocaleString()}`, 190, 74, { align: "right" });
-
-    let currentY = 90;
-
-    if (totalExpense > 0) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(14);
-      doc.setTextColor(24, 24, 27);
-      doc.text("Expense Breakdown by Category", 14, currentY);
-      currentY += 10;
-
-      categoryTotals.forEach((cat) => {
-        const barMaxWidth = 110;
-        const barWidth = Math.max((cat.value / totalExpense) * barMaxWidth, 2);
-        const hex = cat.color;
-        const r = parseInt(hex.slice(1, 3), 16);
-        const g = parseInt(hex.slice(3, 5), 16);
-        const b = parseInt(hex.slice(5, 7), 16);
-
-        doc.setFillColor(r, g, b);
-        doc.rect(14, currentY, barWidth, 6, "F");
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9);
-        doc.setTextColor(24, 24, 27);
-        const pct = Math.round((cat.value / totalExpense) * 100);
-        doc.text(
-          `${cat.name}: ${safeCurrency} ${cat.value.toLocaleString()} (${pct}%)`,
-          14 + barWidth + 3,
-          currentY + 4.5,
-        );
-        currentY += 10;
-
-        if (currentY > 270) {
-          doc.addPage();
-          currentY = 20;
-        }
+    setIsExporting("pdf");
+    try {
+      const result = await exportTransactionsToPdf({
+        transactions: exportList,
+        categoryTotals: expCategories,
+        profile,
+        periodLabel: exportScope === "all" ? "All Time" : exportLabel,
+        income: expIncome,
+        totalExpense: expTotalExpense,
+        totalBalance: expIncome - expTotalExpense,
       });
-      currentY += 5;
+      toast.success(
+        result === "shared"
+          ? "PDF ready — choose Save to Files or Share"
+          : "PDF downloaded",
+      );
+    } catch (err) {
+      console.error("[Export PDF] Error:", err);
+      toast.error("Failed to export PDF. Please try again.");
+    } finally {
+      setIsExporting(null);
     }
-
-    const tableData = monthTransactions.map((t) => [
-      format(new Date(t.date), "dd MMM yyyy"),
-      t.category,
-      t.note || "-",
-      t.type.toUpperCase(),
-      `${safeCurrency} ${t.amount.toLocaleString()}`,
-    ]);
-
-    autoTable(doc, {
-      startY: currentY,
-      head: [["Date", "Category", "Note", "Type", "Amount"]],
-      body: tableData,
-      theme: "grid",
-      headStyles: { fillColor: [24, 24, 27], fontStyle: "bold" },
-      styles: { font: "helvetica", fontSize: 9 },
-      didDrawPage: (data) => {
-        doc.setFontSize(8);
-        doc.setTextColor(150, 150, 150);
-        doc.text(
-          `Page ${data.pageNumber}`,
-          doc.internal.pageSize.width / 2,
-          doc.internal.pageSize.height - 10,
-          { align: "center" },
-        );
-        doc.text("Expense Buddy", 14, doc.internal.pageSize.height - 10);
-      },
-    });
-
-    doc.save(`Expense_Report_${safeUserName}_${monthName.replace(" ", "_")}.pdf`);
-    toast.success("PDF exported");
   };
 
   return (
@@ -304,22 +242,40 @@ export default function Stats() {
         <header className="flex items-center justify-between mb-6 pt-4">
           <div className="flex flex-col">
             <h2 className="text-2xl font-bold font-heading">Analytics</h2>
-            <div className="flex gap-3 mt-1">
+            <div className="flex items-center gap-2 mt-2">
               <button
                 type="button"
+                disabled={isExporting !== null}
                 onClick={handleExportCSV}
-                className="flex items-center gap-1.5 text-[10px] font-bold text-primary uppercase tracking-wider hover:opacity-80 transition-opacity"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 text-[10px] font-bold text-primary uppercase tracking-wider hover:bg-primary/15 transition-colors disabled:opacity-50"
               >
-                <Download className="w-3 h-3" />
+                {isExporting === "csv" ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Download className="w-3 h-3" />
+                )}
                 CSV
               </button>
               <button
                 type="button"
+                disabled={isExporting !== null}
                 onClick={handleExportPDF}
-                className="flex items-center gap-1.5 text-[10px] font-bold text-primary uppercase tracking-wider hover:opacity-80 transition-opacity"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 text-[10px] font-bold text-primary uppercase tracking-wider hover:bg-primary/15 transition-colors disabled:opacity-50"
               >
-                <FileText className="w-3 h-3" />
+                {isExporting === "pdf" ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <FileText className="w-3 h-3" />
+                )}
                 PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportScope((s) => (s === "month" ? "all" : "month"))}
+                title="Toggle export range between selected month and all time"
+                className="px-2 py-1 rounded-lg bg-secondary/60 text-[9px] font-bold text-muted-foreground uppercase tracking-wider hover:text-foreground transition-colors"
+              >
+                {exportScope === "all" ? "All" : "Month"}
               </button>
             </div>
           </div>
