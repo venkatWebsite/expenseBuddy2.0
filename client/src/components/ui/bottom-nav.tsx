@@ -13,7 +13,7 @@ export default function BottomNav() {
   ];
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+    <div className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-center px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none">
       <nav
         aria-label="Main navigation"
         className="pointer-events-auto flex items-center justify-around w-full max-w-md px-6 py-3 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl border border-white/20 dark:border-white/10 shadow-lg rounded-2xl"

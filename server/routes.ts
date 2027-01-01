@@ -1,23 +1,127 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import type { Server } from "http";
 import { sanitizeUser, storage, type StoredUser } from "./storage";
+import {
+  consumeExchangeCode,
+  createAuthToken,
+  createExchangeCode,
+  createOAuthState,
+  verifyAuthToken,
+  verifyOAuthState,
+  type OAuthPlatform,
+} from "./auth-tokens";
 import passport from "passport";
 
-function ensureAuthenticated(req: Request, res: Response, next: NextFunction) {
-  if (req.isAuthenticated && req.isAuthenticated() && req.user) {
-    return next();
+const ANDROID_CALLBACK_URL = "com.expense_buddy.app://auth/callback";
+
+// Lightweight in-memory sliding-window rate limiter per IP
+function createRateLimiter(windowMs: number, maxRequests: number) {
+  const hits = new Map<string, number[]>();
+
+  return (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const windowStart = now - windowMs;
+    const timestamps = (hits.get(ip) || []).filter((t) => t > windowStart);
+
+    if (timestamps.length >= maxRequests) {
+      res.setHeader("Retry-After", String(Math.ceil(windowMs / 1000)));
+      return res.status(429).json({ error: "Too many requests. Please try again later." });
+    }
+
+    timestamps.push(now);
+    hits.set(ip, timestamps);
+
+    // Opportunistic cleanup so memory stays bounded
+    if (hits.size > 1000) {
+      for (const [key, list] of hits.entries()) {
+        if (list.every((t) => t <= windowStart)) hits.delete(key);
+      }
+    }
+
+    next();
+  };
+}
+
+function getSafeWebRedirectBase(): string {
+  const frontend = process.env.FRONTEND_ORIGIN;
+  if (!frontend) return "/";
+  try {
+    const url = new URL(frontend);
+    if (url.protocol === "https:" || url.protocol === "http:") {
+      return url.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    // fall back to relative root
   }
-  return res.status(401).json({ error: "Not authenticated" });
+  return "/";
+}
+
+function appendQuery(baseUrl: string, key: string, value: string): string {
+  const sep = baseUrl.includes("?") ? "&" : "?";
+  return `${baseUrl}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+}
+
+function redirectAuthError(res: Response, platform: OAuthPlatform, reason: string) {
+  if (platform === "android") {
+    return res.redirect(`${ANDROID_CALLBACK_URL}?error=${encodeURIComponent(reason)}`);
+  }
+  const webBase = getSafeWebRedirectBase();
+  const target = webBase === "/" ? "/welcome" : `${webBase}/welcome`;
+  return res.redirect(appendQuery(target, "auth_error", reason));
+}
+
+async function resolveRequestUser(req: Request): Promise<StoredUser | null> {
+  if (req.user) {
+    return req.user as StoredUser;
+  }
+
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    const payload = verifyAuthToken(token);
+    if (!payload) return null;
+    const user = await storage.getUser(payload.sub);
+    return user || null;
+  }
+
+  return null;
+}
+
+async function ensureAuthenticated(req: Request, res: Response, next: NextFunction) {
+  try {
+    const user = await resolveRequestUser(req);
+    if (!user) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    req.user = user as Express.User;
+    return next();
+  } catch (err) {
+    console.error("[Auth] Failed to resolve user:", err);
+    return res.status(500).json({ error: "Authentication check failed" });
+  }
 }
 
 export async function registerRoutes(
-  httpServer: Server,
-  app: Express
+  _httpServer: Server,
+  app: Express,
 ): Promise<Server> {
+  const authLimiter = createRateLimiter(15 * 60 * 1000, 60);
+  const strictAuthLimiter = createRateLimiter(15 * 60 * 1000, 20);
+
+  // Health check endpoint for Render / uptime monitoring
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      ok: true,
+      oauthConfigured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+      storage: process.env.MONGODB_URI ? "mongodb" : "memory",
+    });
+  });
+
   // Register Google auth routes using the callback path from env when available.
-  // This ensures the server listens on the exact path configured in Google Cloud Console
-  // and also accepts the `/api`-prefixed variants so older client links continue to work.
-  const callbackUrl = process.env.GOOGLE_CALLBACK_URL || `http://localhost:${process.env.PORT || 5000}/api/auth/google/callback`;
+  const callbackUrl =
+    process.env.GOOGLE_CALLBACK_URL ||
+    `http://localhost:${process.env.PORT || 5000}/api/auth/google/callback`;
   let callbackPath = "/api/auth/google/callback";
   try {
     const u = new URL(callbackUrl);
@@ -26,12 +130,9 @@ export async function registerRoutes(
     callbackPath = "/api/auth/google/callback";
   }
 
-  // derive auth path by removing trailing '/callback'
   const authPath = callbackPath.replace(/\/callback\/?$/, "");
-
   const normalize = (p: string) => {
     if (!p.startsWith("/")) p = "/" + p;
-    // keep single leading slash, remove trailing slash
     return p.replace(/\/+$/, "");
   };
 
@@ -39,65 +140,123 @@ export async function registerRoutes(
   const callbackCandidates = new Set([normalize(callbackPath), normalize(`/api${callbackPath}`)]);
 
   for (const p of authCandidates) {
-    app.get(p, (req, res, next) => {
+    app.get(p, authLimiter, (req, res, next) => {
+      const platform: OAuthPlatform = req.query.platform === "android" ? "android" : "web";
       if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
-        return res.status(503).json({ error: "Google OAuth is not configured on this server" });
+        return redirectAuthError(res, platform, "oauth_not_configured");
       }
-      return passport.authenticate("google", { scope: ["profile", "email"] })(req, res, next);
+      const state = createOAuthState(platform);
+      return passport.authenticate("google", {
+        scope: ["profile", "email"],
+        state,
+        prompt: "select_account",
+      })(req, res, next);
     });
   }
 
   for (const p of callbackCandidates) {
-    app.get(
-      p,
-      (req, res, next) => {
-        if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
-          return res.redirect("/welcome");
+    app.get(p, authLimiter, (req, res, next) => {
+      const verifiedState = verifyOAuthState(req.query.state);
+      const platform: OAuthPlatform = verifiedState?.p ?? "web";
+
+      if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+        return redirectAuthError(res, platform, "oauth_not_configured");
+      }
+
+      if (!verifiedState) {
+        return redirectAuthError(res, platform, "invalid_state");
+      }
+
+      passport.authenticate("google", (err: unknown, user: StoredUser | false | undefined) => {
+        if (err || !user) {
+          if (err) console.error("[Google OAuth] Callback error:", err);
+          return redirectAuthError(res, platform, "oauth_failed");
         }
-        return passport.authenticate("google", { failureRedirect: "/welcome" })(req, res, next);
-      },
-      (_req, res) => {
-        const frontend = process.env.FRONTEND_ORIGIN || "/";
-        try {
-          const url = new URL(frontend);
-          res.redirect(url.toString());
-        } catch {
-          res.redirect(frontend);
+
+        if (platform === "android") {
+          // Issue single-use code (2-min TTL) instead of exposing bearer token in intent URI
+          const code = createExchangeCode(user.id);
+          return res.redirect(`${ANDROID_CALLBACK_URL}?code=${encodeURIComponent(code)}`);
         }
-      },
-    );
+
+        req.logIn(user as Express.User, (loginErr) => {
+          if (loginErr) {
+            console.error("[Google OAuth] Session login error:", loginErr);
+            return redirectAuthError(res, "web", "session_failed");
+          }
+          const webBase = getSafeWebRedirectBase();
+          return res.redirect(webBase);
+        });
+      })(req, res, next);
+    });
   }
 
-  app.get("/api/auth/logout", (req, res) => {
+  // Exchange single-use mobile OAuth code for a signed Bearer token
+  app.post("/api/auth/mobile/exchange", strictAuthLimiter, async (req, res) => {
+    const { code } = req.body ?? {};
+    const userId = consumeExchangeCode(code);
+    if (!userId) {
+      return res.status(401).json({ error: "Invalid or expired sign-in code" });
+    }
+
+    try {
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      const safeUser = sanitizeUser(user);
+      const token = createAuthToken(user.id);
+      return res.json({
+        ok: true,
+        token,
+        user: safeUser,
+        profile: {
+          name: safeUser.displayName,
+          currency: "₹",
+        },
+      });
+    } catch (err) {
+      console.error("[Mobile Exchange] Error:", err);
+      return res.status(500).json({ error: "Failed to complete sign-in" });
+    }
+  });
+
+  const handleLogout = (req: Request, res: Response) => {
     req.logout?.((err) => {
       if (err) {
         console.error("Logout error:", err);
         return res.status(500).json({ ok: false, error: "Logout failed" });
       }
-      // Destroy the session
       req.session?.destroy?.((destroyErr) => {
         if (destroyErr) {
           console.error("Session destroy error:", destroyErr);
           return res.status(500).json({ ok: false, error: "Session destroy failed" });
         }
-        // Clear session cookie
         res.clearCookie("connect.sid");
         res.clearCookie("passport-session");
-        res.json({ ok: true });
+        return res.json({ ok: true });
       });
     });
-  });
+  };
 
-  app.get("/api/auth/user", (req, res) => {
-    if (req.user) {
-      res.json({ user: sanitizeUser(req.user as StoredUser) });
-    } else {
-      res.status(200).json({ user: null });
+  app.post("/api/auth/logout", authLimiter, handleLogout);
+  app.get("/api/auth/logout", authLimiter, handleLogout);
+
+  app.get("/api/auth/user", authLimiter, async (req, res) => {
+    try {
+      const user = await resolveRequestUser(req);
+      if (user) {
+        return res.json({ user: sanitizeUser(user) });
+      }
+      return res.status(200).json({ user: null });
+    } catch (err) {
+      console.error("[Auth User] Error:", err);
+      return res.status(500).json({ error: "Failed to fetch user" });
     }
   });
 
   // Endpoint to sync authenticated user to client-side profile storage
-  app.post("/api/auth/sync-profile", ensureAuthenticated, (req, res) => {
+  app.post("/api/auth/sync-profile", authLimiter, ensureAuthenticated, (req, res) => {
     const safeUser = sanitizeUser(req.user as StoredUser);
     res.json({
       ok: true,
@@ -109,7 +268,7 @@ export async function registerRoutes(
   });
 
   // Endpoint to update user profile (username/name) in database
-  app.post("/api/auth/update-profile", ensureAuthenticated, async (req, res) => {
+  app.post("/api/auth/update-profile", strictAuthLimiter, ensureAuthenticated, async (req, res) => {
     const user = req.user as StoredUser;
     const { name } = req.body ?? {};
 
@@ -151,7 +310,7 @@ export async function registerRoutes(
   });
 
   // Verification endpoint: get current user from database (for debugging)
-  app.get("/api/auth/verify-user", ensureAuthenticated, async (req, res) => {
+  app.get("/api/auth/verify-user", authLimiter, ensureAuthenticated, async (req, res) => {
     const user = req.user as StoredUser;
     try {
       const freshUser = await storage.getUser(user.id);
@@ -177,5 +336,5 @@ export async function registerRoutes(
     }
   });
 
-  return httpServer;
+  return _httpServer;
 }
