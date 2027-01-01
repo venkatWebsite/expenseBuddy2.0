@@ -136,3 +136,26 @@ jobs:
             release-outputs/expense-buddy-release.aab
           draft: false
           prerelease: false
+
+      - name: Check Google Play upload configuration
+        id: play
+        env:
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_JSON" ] && [ "${{ steps.signing.outputs.mode }}" = "release" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Play Store upload (requires GOOGLE_PLAY_SERVICE_ACCOUNT_JSON and permanent release keystore secrets)."
+          fi
+
+      - name: Upload AAB to Google Play Console (internal track)
+        if: steps.play.outputs.enabled == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.expensebuddy.app
+          releaseFiles: release-outputs/expense-buddy-release.aab
+          track: internal
+          status: completed
+
