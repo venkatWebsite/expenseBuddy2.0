@@ -158,13 +158,14 @@ export default function EmailSyncCard() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-bold font-heading">Email UPI Aggregator</h3>
+                <h3 className="text-sm font-bold font-heading">Email UPI Sync (SSO)</h3>
                 <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full", badge.className)}>
                   {badge.label}
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground mt-0.5 leading-relaxed">
-                Read-only IMAP sync for Today or custom dates — captures all payments including ≤ ₹500.
+                Passwordless Google SSO (read-only Gmail access) for Today or custom dates — no
+                password asked, captures payments including ≤ ₹500.
               </p>
             </div>
           </div>
@@ -174,7 +175,7 @@ export default function EmailSyncCard() {
           <div className="space-y-3">
             <div className="rounded-2xl bg-secondary/45 border border-border/60 px-3.5 py-2.5 flex items-center gap-2 text-[11px] text-muted-foreground">
               <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
-              <span>Header-first filter · Personal emails are never opened</span>
+              <span>No password required · Header-first filter · On-device only</span>
             </div>
             <button
               type="button"
@@ -182,7 +183,7 @@ export default function EmailSyncCard() {
               className="w-full py-3 rounded-2xl bg-primary text-primary-foreground text-xs font-bold shadow-lg shadow-primary/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
             >
               <Link2 className="w-4 h-4" />
-              Link Email Account
+              Connect Gmail with Google
             </button>
           </div>
         ) : (
@@ -197,8 +198,10 @@ export default function EmailSyncCard() {
                     )}
                     <span className="truncate">{status.email}</span>
                   </p>
-                  <p className="text-[10px] text-muted-foreground font-mono truncate mt-0.5">
-                    {status.host}:{status.port || 993} (TLS)
+                  <p className="text-[10px] text-muted-foreground truncate mt-0.5">
+                    {status.authMode === "gmail_sso"
+                      ? "Google SSO · Read-Only (gmail.readonly)"
+                      : `${status.host || "IMAP"}:${status.port || 993} (Legacy — reconnect with SSO)`}
                   </p>
                 </div>
                 <button
@@ -206,7 +209,7 @@ export default function EmailSyncCard() {
                   onClick={() => setShowLinkDialog(true)}
                   className="text-[10px] font-bold text-primary hover:underline shrink-0"
                 >
-                  {needsReverify ? "Re-verify" : "Change"}
+                  {needsReverify ? "Reconnect" : "Change"}
                 </button>
               </div>
 
@@ -245,7 +248,7 @@ export default function EmailSyncCard() {
                   className="py-2 px-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-[11px] font-semibold hover:bg-rose-500/15 transition-colors flex items-center gap-1"
                 >
                   <Unlink className="w-3.5 h-3.5" />
-                  Unlink
+                  {status.authMode === "gmail_sso" ? "Unlink & Revoke" : "Unlink"}
                 </button>
               </div>
             </div>
@@ -373,9 +376,16 @@ export default function EmailSyncCard() {
           setStatus(nextStatus);
           toast.success(
             typeof totalMessages === "number"
-              ? `Verified & linked (${totalMessages.toLocaleString()} messages in INBOX)`
-              : "Email account verified & linked!",
+              ? `Gmail connected via SSO (${totalMessages.toLocaleString()} messages)`
+              : "Gmail connected via Google SSO!",
           );
+        }}
+        onUsePushAlerts={() => {
+          const el = document.getElementById("upi-live-push-section");
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+          toast.info("Enable Bank Email Alerts under UPI Auto-Tracking below (Android app).");
         }}
       />
     </>

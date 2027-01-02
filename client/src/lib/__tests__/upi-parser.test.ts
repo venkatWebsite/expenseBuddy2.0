@@ -313,4 +313,98 @@ describe("UPI & Bank Alert Notification Parser", () => {
     assert.equal(computeUpiExpenseSpend(tx, "weekly", ref), 300);
     assert.equal(computeUpiExpenseSpend(tx, "monthly", ref), 1000);
   });
+
+  it("handles v2.4.0 ₹500 P2P variants, NBSP, currency suffixes, trailing teasers, and bank email footers", () => {
+    const nbsp = parseUpiNotificationText({
+      appId: "google_pay",
+      text: "You paid ₹\u00A0500.00 to Rahul Sharma",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(nbsp);
+    assert.equal(nbsp.amount, 500);
+    assert.equal(nbsp.merchant, "Rahul Sharma");
+    assert.equal(nbsp.partyType, "person");
+
+    const suffix = parseUpiNotificationText({
+      appId: "phonepe",
+      text: "Sent 500 Rs to Priya Verma",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(suffix);
+    assert.equal(suffix.amount, 500);
+    assert.equal(suffix.merchant, "Priya Verma");
+
+    const transfer = parseUpiNotificationText({
+      appId: "paytm",
+      text: "Money transfer of ₹500 to Rahul Sharma successful",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(transfer);
+    assert.equal(transfer.amount, 500);
+    assert.equal(transfer.merchant, "Rahul Sharma");
+
+    const paySuccess = parseUpiNotificationText({
+      appId: "google_pay",
+      text: "Payment successful: ₹500 to Priya Verma",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(paySuccess);
+    assert.equal(paySuccess.amount, 500);
+    assert.equal(paySuccess.merchant, "Priya Verma");
+
+    const directName = parseUpiNotificationText({
+      appId: "google_pay",
+      text: "Paid Rahul Sharma ₹500",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(directName);
+    assert.equal(directName.amount, 500);
+    assert.equal(directName.merchant, "Rahul Sharma");
+
+    const withColon = parseUpiNotificationText({
+      appId: "phonepe",
+      text: "Sent ₹500 to: Vikram Singh",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(withColon);
+    assert.equal(withColon.amount, 500);
+    assert.equal(withColon.merchant, "Vikram Singh");
+
+    const withTrailingScratch = parseUpiNotificationText({
+      appId: "google_pay",
+      text: "Paid ₹500 to Rahul Sharma! Tap to unlock a scratch card",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(withTrailingScratch);
+    assert.equal(withTrailingScratch.amount, 500);
+    assert.equal(withTrailingScratch.merchant, "Rahul Sharma");
+
+    assert.equal(
+      parseUpiNotificationText({
+        appId: "google_pay",
+        text: "You unlocked a scratch card! Win up to ₹500 cashback offer",
+      }),
+      null,
+    );
+
+    const hdfcFooter = parseUpiNotificationText({
+      packageName: "com.google.android.gm",
+      title: "HDFC Bank InstaAlerts",
+      text: "Dear Customer, Rs.500.00 has been debited from account **1234 to VPA rahul@okaxis RAHUL SHARMA on 02-01-27. If you did not perform this transaction or it failed please report. Click here to unsubscribe from offers.",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(hdfcFooter);
+    assert.equal(hdfcFooter.amount, 500);
+    assert.equal(hdfcFooter.merchant, "RAHUL SHARMA");
+    assert.equal(hdfcFooter.upiAppLabel, "HDFC Bank Email");
+
+    const payzapp = parseUpiNotificationText({
+      packageName: "com.enstage.wibmo.hdfc",
+      title: "PayZapp",
+      text: "Paid ₹500 to Rahul Sharma via UPI",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(payzapp);
+    assert.equal(payzapp.upiAppLabel, "HDFC PayZapp");
+  });
 });

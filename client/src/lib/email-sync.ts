@@ -3,6 +3,7 @@ import { normalizeImapPassword } from "@shared/email-mime";
 import { authFetch } from "./auth";
 import { EMAIL_SYNC_META_KEY, EMAIL_SYNC_SESSION_PASS_KEY } from "./storage";
 import {
+  connectNativeGmailSso,
   fetchNativeEmailTransactions,
   getNativeEmailLinkStatus,
   linkNativeEmailAccount,
@@ -21,6 +22,7 @@ export interface EmailSyncStatus {
   needsReauth?: boolean;
   email?: string;
   provider?: string;
+  authMode?: "gmail_sso" | "imap";
   host?: string;
   port?: number;
   verifiedAt?: number;
@@ -252,6 +254,26 @@ export async function getEmailSyncStatus(): Promise<EmailSyncStatus> {
     lastError: meta.lastError,
     totalMessages: meta.totalMessages,
   };
+}
+
+export async function connectGmailWithSso(): Promise<{
+  ok: boolean;
+  cancelled?: boolean;
+  totalMessages?: number;
+  error?: string;
+  errorCode?: string;
+  status?: EmailSyncStatus;
+}> {
+  if (!Capacitor.isNativePlatform()) {
+    return {
+      ok: false,
+      error:
+        "Passwordless Google Gmail SSO runs natively on the Expense Buddy Android app via Google Play Services — no password is ever requested.",
+    };
+  }
+  const res = await connectNativeGmailSso();
+  emitEmailSyncUpdated();
+  return res;
 }
 
 export async function linkEmailAccount(options: {

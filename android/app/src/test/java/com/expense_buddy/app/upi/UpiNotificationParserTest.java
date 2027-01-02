@@ -227,9 +227,12 @@ public class UpiNotificationParserTest {
         assertTrue(UpiAppRegistry.getDefaultPackages().contains(PAYTM));
         assertFalse(UpiAppRegistry.getDefaultPackages().contains(BHIM));
         assertFalse(UpiAppRegistry.getDefaultPackages().contains(CRED));
-        assertEquals(19, UpiAppRegistry.getAllBankApps().size());
+        assertEquals(22, UpiAppRegistry.getAllBankApps().size());
         assertEquals(4, UpiAppRegistry.getAllEmailApps().size());
         assertTrue(UpiAppRegistry.isBankApp(HDFC_APP));
+        assertTrue(UpiAppRegistry.isBankApp("com.enstage.wibmo.hdfc"));
+        assertTrue(UpiAppRegistry.isBankApp("com.sbi.upi"));
+        assertTrue(UpiAppRegistry.isBankApp("com.upi.axispay"));
         assertTrue(UpiAppRegistry.isEmailApp(GMAIL));
         assertFalse(UpiAppRegistry.isAllowlisted("com.whatsapp"));
         assertFalse(UpiAppRegistry.isAllowlisted("com.google.android.apps.messaging"));
@@ -250,5 +253,64 @@ public class UpiNotificationParserTest {
         assertNotNull(boundary);
         assertEquals(500.0, boundary.amount, 0.001);
         assertEquals("expense", boundary.type);
+    }
+
+    @Test
+    public void parsesV24P2pVariantsNbspSuffixTeasersAndEmailFooters() {
+        UpiNotificationParser.ParsedUpiNotification nbsp =
+                UpiNotificationParser.parse(GPAY, "Google Pay", "You paid ₹\u00A0500.00 to Rahul Sharma", 1_700_000_000_000L);
+        assertNotNull(nbsp);
+        assertEquals(500.0, nbsp.amount, 0.001);
+        assertEquals("Rahul Sharma", nbsp.merchant);
+        assertEquals("person", nbsp.partyType);
+
+        UpiNotificationParser.ParsedUpiNotification suffix =
+                UpiNotificationParser.parse(PHONEPE, "PhonePe", "Sent 500 Rs to Priya Verma", 1_700_000_000_000L);
+        assertNotNull(suffix);
+        assertEquals(500.0, suffix.amount, 0.001);
+        assertEquals("Priya Verma", suffix.merchant);
+
+        UpiNotificationParser.ParsedUpiNotification transfer =
+                UpiNotificationParser.parse(PAYTM, "Paytm", "Money transfer of ₹500 to Rahul Sharma successful", 1_700_000_000_000L);
+        assertNotNull(transfer);
+        assertEquals(500.0, transfer.amount, 0.001);
+        assertEquals("Rahul Sharma", transfer.merchant);
+
+        UpiNotificationParser.ParsedUpiNotification paySuccess =
+                UpiNotificationParser.parse(GPAY, "Google Pay", "Payment successful: ₹500 to Priya Verma", 1_700_000_000_000L);
+        assertNotNull(paySuccess);
+        assertEquals(500.0, paySuccess.amount, 0.001);
+        assertEquals("Priya Verma", paySuccess.merchant);
+
+        UpiNotificationParser.ParsedUpiNotification directName =
+                UpiNotificationParser.parse(GPAY, "Google Pay", "Paid Rahul Sharma ₹500", 1_700_000_000_000L);
+        assertNotNull(directName);
+        assertEquals(500.0, directName.amount, 0.001);
+        assertEquals("Rahul Sharma", directName.merchant);
+
+        UpiNotificationParser.ParsedUpiNotification withColon =
+                UpiNotificationParser.parse(PHONEPE, "PhonePe", "Sent ₹500 to: Vikram Singh", 1_700_000_000_000L);
+        assertNotNull(withColon);
+        assertEquals(500.0, withColon.amount, 0.001);
+        assertEquals("Vikram Singh", withColon.merchant);
+
+        UpiNotificationParser.ParsedUpiNotification withTrailingScratch =
+                UpiNotificationParser.parse(GPAY, "Google Pay", "Paid ₹500 to Rahul Sharma! Tap to unlock a scratch card", 1_700_000_000_000L);
+        assertNotNull(withTrailingScratch);
+        assertEquals(500.0, withTrailingScratch.amount, 0.001);
+        assertEquals("Rahul Sharma", withTrailingScratch.merchant);
+
+        assertNull(UpiNotificationParser.parse(GPAY, "Reward", "You unlocked a scratch card! Win up to ₹500 cashback offer", 1000L));
+
+        UpiNotificationParser.ParsedUpiNotification hdfcFooter =
+                UpiNotificationParser.parse(
+                        GMAIL,
+                        "HDFC Bank InstaAlerts",
+                        "Dear Customer, Rs.500.00 has been debited from account **1234 to VPA rahul@okaxis RAHUL SHARMA on 02-01-27. If you did not perform this transaction or it failed please report. Click here to unsubscribe from offers.",
+                        1_700_000_000_000L);
+        assertNotNull(hdfcFooter);
+        assertEquals(500.0, hdfcFooter.amount, 0.001);
+        assertEquals("RAHUL SHARMA", hdfcFooter.merchant);
+        assertEquals("HDFC Bank Email", hdfcFooter.upiAppLabel);
     }
 }

@@ -29,24 +29,29 @@ export interface NativeEmailLinkStatus {
   verified: boolean;
   email?: string;
   provider?: string;
+  authMode?: "gmail_sso" | "imap";
   host?: string;
   port?: number;
   verifiedAt?: number;
   lastSyncAt?: number;
   lastSyncCount?: number;
   lastError?: string;
+  totalMessages?: number;
 }
 
 export interface NativeUpiStatus {
   supported: boolean;
   permissionGranted: boolean;
   listenerConnected: boolean;
+  batteryOptimizationIgnored?: boolean;
   enabled: boolean;
   trackIncome: boolean;
   trackBankApps: boolean;
   trackBankEmails: boolean;
   pendingCount: number;
   lastAlertAt?: number;
+  lastSeenAt?: number;
+  lastSeenApp?: string;
   enabledPackages: string[];
   installedEmailApps: string[];
   installedBankApps: string[];
@@ -70,6 +75,13 @@ export interface RawNativeUpiEvent {
 interface UpiTrackerNativePlugin {
   getStatus(): Promise<NativeUpiStatus>;
   openNotificationAccessSettings(): Promise<{ opened: boolean }>;
+  openBatteryOptimizationSettings(): Promise<{ opened: boolean }>;
+  syncNow(): Promise<{
+    ok: boolean;
+    scannedActiveCount?: number;
+    items: RawNativeUpiEvent[];
+    status?: NativeUpiStatus;
+  }>;
   setConfig(options: {
     enabled?: boolean;
     trackIncome?: boolean;
@@ -85,6 +97,14 @@ interface UpiTrackerNativePlugin {
     email?: string;
     displayName?: string;
     error?: string;
+  }>;
+  connectGmailSso(): Promise<{
+    ok: boolean;
+    cancelled?: boolean;
+    totalMessages?: number;
+    error?: string;
+    errorCode?: string;
+    status?: NativeEmailLinkStatus;
   }>;
   getEmailLinkStatus(): Promise<NativeEmailLinkStatus>;
   linkEmailAccount(options: {
@@ -194,6 +214,16 @@ export async function openAndroidNotificationSettings(): Promise<boolean> {
   }
 }
 
+export async function openAndroidBatterySettings(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  try {
+    const res = await UpiTracker.openBatteryOptimizationSettings();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
 export async function syncNativeUpiConfig(settings: UpiSettings): Promise<NativeUpiStatus | null> {
   if (!Capacitor.isNativePlatform()) return null;
   const enabledPackages = settings.enabledAppIds
@@ -241,7 +271,30 @@ export async function pickNativeGoogleAccount(): Promise<{
   }
 }
 
-// ---- Native Keystore-backed IMAP Email Sync ----
+// ---- Passwordless Native Google Gmail SSO ----
+
+export async function connectNativeGmailSso(): Promise<{
+  ok: boolean;
+  cancelled?: boolean;
+  totalMessages?: number;
+  error?: string;
+  errorCode?: string;
+  status?: NativeEmailLinkStatus;
+}> {
+  if (!Capacitor.isNativePlatform()) {
+    return {
+      ok: false,
+      error: "Passwordless Google Gmail SSO runs natively on the Android app.",
+    };
+  }
+  try {
+    return await UpiTracker.connectGmailSso();
+  } catch {
+    return { ok: false, error: "Could not start Google Gmail authorization on this device." };
+  }
+}
+
+// ---- Native Email Sync (SSO primary, legacy IMAP compatible) ----
 
 export async function getNativeEmailLinkStatus(): Promise<NativeEmailLinkStatus> {
   if (!Capacitor.isNativePlatform()) return { linked: false, verified: false };
@@ -372,6 +425,32 @@ export function processDetectedUpiEvent(
   return "queued";
 }
 
+export async function syncNativeUpiNow(): Promise<{
+  scannedActiveCount: number;
+  importedCount: number;
+  status: NativeUpiStatus | null;
+}> {
+  if (!Capacitor.isNativePlatform()) {
+    return { scannedActiveCount: 0, importedCount: 0, status: null };
+  }
+  try {
+    const res = await UpiTracker.syncNow();
+    const items = Array.isArray(res?.items) ? res.items : [];
+    let importedCount = 0;
+    for (const item of items) {
+      const outcome = processDetectedUpiEvent(item, { sourceMode: "live" });
+      if (outcome !== "skipped" && outcome !== "skipped_income") importedCount += 1;
+    }
+    return {
+      scannedActiveCount: Number(res?.scannedActiveCount) || 0,
+      importedCount,
+      status: res?.status || null,
+    };
+  } catch {
+    return { scannedActiveCount: 0, importedCount: 0, status: null };
+  }
+}
+
 export async function drainNativeUpiQueue(): Promise<number> {
   if (!Capacitor.isNativePlatform()) return 0;
   try {
@@ -392,7 +471,7 @@ export function startNativeUpiListeners(): () => void {
   if (!Capacitor.isNativePlatform()) return () => {};
 
   syncNativeUpiConfig(getUpiSettings()).then(() => {
-    drainNativeUpiQueue();
+    syncNativeUpiNow();
   });
 
   const txListener = UpiTracker.addListener("upiTransactionDetected", (event) => {
@@ -401,7 +480,7 @@ export function startNativeUpiListeners(): () => void {
 
   const stateListener = CapApp.addListener("appStateChange", ({ isActive }) => {
     if (isActive) {
-      drainNativeUpiQueue();
+      syncNativeUpiNow();
     }
   });
 

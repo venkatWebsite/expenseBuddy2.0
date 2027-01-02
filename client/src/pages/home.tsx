@@ -13,9 +13,12 @@ import {
   UPI_UPDATED_EVENT,
   computeUpiExpenseSpend,
   getPendingUpiDrafts,
+  getUpiSettings,
   type PendingUpiTransaction,
 } from "@/lib/upi-storage";
 import { EMAIL_SYNC_UPDATED_EVENT, getEmailSyncStatus } from "@/lib/email-sync";
+import { syncAllUpiTransactions } from "@/lib/upi-sync";
+import { Capacitor } from "@capacitor/core";
 import { Transaction } from "@/lib/mock-data";
 import { formatCurrency, parseMonthKey, cn } from "@/lib/utils";
 import {
@@ -29,9 +32,11 @@ import {
   Search,
   X,
   Smartphone,
+  RefreshCw,
+  Settings2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
@@ -44,6 +49,8 @@ function getGreeting() {
 }
 
 export default function Home() {
+  const [, setLocation] = useLocation();
+  const isNative = Capacitor.isNativePlatform();
   const [greeting] = useState(getGreeting);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [pendingDrafts, setPendingDrafts] = useState<PendingUpiTransaction[]>([]);
@@ -52,6 +59,8 @@ export default function Home() {
   const [filterType, setFilterType] = useState<"all" | "income" | "expense">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [emailVerified, setEmailVerified] = useState(false);
+  const [upiAutoEnabled, setUpiAutoEnabled] = useState(() => getUpiSettings().enabled);
+  const [isSyncingUpi, setIsSyncingUpi] = useState(false);
   const profile = getProfile();
   const currency = profile?.currency || "₹";
   const notificationsEnabled = profile?.notificationsEnabled ?? true;
@@ -69,6 +78,7 @@ export default function Home() {
 
   const refreshDrafts = () => {
     setPendingDrafts(getPendingUpiDrafts());
+    setUpiAutoEnabled(getUpiSettings().enabled);
   };
 
   const refreshEmailStatus = () => {
@@ -91,6 +101,31 @@ export default function Home() {
       window.removeEventListener(EMAIL_SYNC_UPDATED_EVENT, refreshEmailStatus);
     };
   }, []);
+
+  const handleQuickUpiSync = async () => {
+    if (!upiAutoEnabled && !emailVerified) {
+      toast.info("Turn on UPI Auto-Tracking or connect Gmail SSO to sync payments.");
+      setLocation("/profile?tab=sync");
+      return;
+    }
+    setIsSyncingUpi(true);
+    try {
+      const res = await syncAllUpiTransactions();
+      if (res.emailAttempted && res.emailSummary && !res.emailSummary.ok) {
+        toast.error(res.emailSummary.error || "Email sync failed.");
+      } else if (res.totalNewPayments > 0) {
+        toast.success(
+          `Synced ${res.totalNewPayments} new payment${res.totalNewPayments === 1 ? "" : "s"}`,
+        );
+      } else if (isNative && res.nativeStatus && !res.nativeStatus.permissionGranted) {
+        toast.warning("Grant Notification Access in Sync & UPI to detect live alerts.");
+      } else {
+        toast.info("All caught up — no new UPI payments found.");
+      }
+    } finally {
+      setIsSyncingUpi(false);
+    }
+  };
 
   const handleDeleteTransaction = (id: string) => {
     setTransactions((prev) => prev.filter((t) => t.id !== id));
@@ -352,6 +387,49 @@ export default function Home() {
             </div>
           </div>
         </motion.div>
+
+        {/* One-Tap UPI Sync Bar */}
+        <section
+          aria-label="UPI sync controls"
+          className="mb-5 rounded-2xl bg-card border border-border/70 px-3.5 py-3 shadow-sm flex items-center justify-between gap-2.5"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
+              <Smartphone className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-foreground leading-tight">UPI Sync</p>
+              <p className="text-[10px] text-muted-foreground truncate leading-tight mt-0.5">
+                {emailVerified && upiAutoEnabled
+                  ? "Live alerts · Gmail SSO"
+                  : emailVerified
+                    ? "Gmail SSO · Tap to sync"
+                    : upiAutoEnabled
+                      ? "Live alerts active"
+                      : "Set up live UPI & Gmail SSO"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={isSyncingUpi}
+              onClick={handleQuickUpiSync}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary text-primary-foreground text-[11px] font-bold shadow-sm active:scale-95 transition-all disabled:opacity-65"
+            >
+              <RefreshCw className={cn("w-3.5 h-3.5", isSyncingUpi && "animate-spin")} />
+              <span>{isSyncingUpi ? "Syncing..." : "Sync UPI"}</span>
+            </button>
+            <Link
+              href="/profile?tab=sync"
+              aria-label="UPI Sync settings"
+              className="w-8 h-8 rounded-xl bg-secondary/60 border border-border/50 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </section>
 
         {/* Weekly / Monthly UPI Spend Limit Progress Card */}
         {upiSpendLimit && (

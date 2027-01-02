@@ -29,6 +29,8 @@ public final class EmailCredentialStore {
     private static final String KEY_HOST = "host";
     private static final String KEY_PORT = "port";
     private static final String KEY_PROVIDER = "provider";
+    private static final String KEY_AUTH_MODE = "auth_mode";
+    private static final String KEY_TOTAL_MESSAGES = "total_messages";
     private static final String KEY_ENC_PASS = "enc_pass";
     private static final String KEY_IV = "iv";
     private static final String KEY_VERIFIED = "verified";
@@ -36,6 +38,9 @@ public final class EmailCredentialStore {
     private static final String KEY_LAST_SYNC_AT = "last_sync_at";
     private static final String KEY_LAST_SYNC_COUNT = "last_sync_count";
     private static final String KEY_LAST_ERROR = "last_error";
+
+    public static final String AUTH_MODE_GMAIL_SSO = "gmail_sso";
+    public static final String AUTH_MODE_IMAP = "imap";
 
     public static final class StoredCredentials {
         public final String email;
@@ -80,6 +85,36 @@ public final class EmailCredentialStore {
         return kg.generateKey();
     }
 
+    public static synchronized void saveVerifiedGmailSso(Context context, String email, int totalMessages) {
+        long now = System.currentTimeMillis();
+        prefs(context).edit()
+                .putString(KEY_EMAIL, email == null ? "" : email.trim())
+                .putString(KEY_PROVIDER, "gmail")
+                .putString(KEY_AUTH_MODE, AUTH_MODE_GMAIL_SSO)
+                .putInt(KEY_TOTAL_MESSAGES, Math.max(0, totalMessages))
+                .putBoolean(KEY_VERIFIED, true)
+                .putLong(KEY_VERIFIED_AT, now)
+                .remove(KEY_ENC_PASS)
+                .remove(KEY_IV)
+                .remove(KEY_HOST)
+                .remove(KEY_PORT)
+                .remove(KEY_LAST_ERROR)
+                .apply();
+    }
+
+    public static synchronized String getAuthMode(Context context) {
+        SharedPreferences sp = prefs(context);
+        String explicit = sp.getString(KEY_AUTH_MODE, null);
+        if (explicit != null && !explicit.isEmpty()) return explicit;
+        if (sp.getString(KEY_ENC_PASS, null) != null) return AUTH_MODE_IMAP;
+        return null;
+    }
+
+    public static synchronized String getLinkedEmail(Context context) {
+        String email = prefs(context).getString(KEY_EMAIL, null);
+        return email == null || email.trim().isEmpty() ? null : email.trim();
+    }
+
     public static synchronized void saveVerified(
             Context context, String email, String host, int port, String provider, String password)
             throws Exception {
@@ -95,6 +130,7 @@ public final class EmailCredentialStore {
                 .putString(KEY_HOST, host.trim().toLowerCase(java.util.Locale.US))
                 .putInt(KEY_PORT, port)
                 .putString(KEY_PROVIDER, provider == null ? "custom" : provider)
+                .putString(KEY_AUTH_MODE, AUTH_MODE_IMAP)
                 .putString(KEY_ENC_PASS, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
                 .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
                 .putBoolean(KEY_VERIFIED, true)
@@ -155,7 +191,10 @@ public final class EmailCredentialStore {
     public static synchronized JSONObject getStatusJson(Context context) {
         SharedPreferences sp = prefs(context);
         String email = sp.getString(KEY_EMAIL, null);
-        boolean linked = email != null && !email.isEmpty() && sp.getString(KEY_ENC_PASS, null) != null;
+        String authMode = getAuthMode(context);
+        boolean isSsoLinked = AUTH_MODE_GMAIL_SSO.equals(authMode) && email != null && !email.isEmpty();
+        boolean isImapLinked = email != null && !email.isEmpty() && sp.getString(KEY_ENC_PASS, null) != null;
+        boolean linked = isSsoLinked || isImapLinked;
         JSONObject obj = new JSONObject();
         try {
             obj.put("linked", linked);
@@ -163,8 +202,14 @@ public final class EmailCredentialStore {
             if (linked) {
                 obj.put("email", email);
                 obj.put("provider", sp.getString(KEY_PROVIDER, "custom"));
-                obj.put("host", sp.getString(KEY_HOST, ""));
-                obj.put("port", sp.getInt(KEY_PORT, EmailImapClient.IMAP_TLS_PORT));
+                obj.put("authMode", isSsoLinked ? AUTH_MODE_GMAIL_SSO : AUTH_MODE_IMAP);
+                if (!isSsoLinked) {
+                    obj.put("host", sp.getString(KEY_HOST, ""));
+                    obj.put("port", sp.getInt(KEY_PORT, EmailImapClient.IMAP_TLS_PORT));
+                }
+                if (sp.contains(KEY_TOTAL_MESSAGES)) {
+                    obj.put("totalMessages", sp.getInt(KEY_TOTAL_MESSAGES, 0));
+                }
             }
             long verifiedAt = sp.getLong(KEY_VERIFIED_AT, 0L);
             if (verifiedAt > 0L) obj.put("verifiedAt", verifiedAt);

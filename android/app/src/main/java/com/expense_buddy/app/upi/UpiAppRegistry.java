@@ -69,10 +69,13 @@ public final class UpiAppRegistry {
         Map<String, UpiAppInfo> banks = new LinkedHashMap<>();
         registerBank(banks, "HDFC Bank", "com.hdfcbank.android.now");
         registerBank(banks, "HDFC Bank", "com.snapwork.hdfc");
+        registerBank(banks, "HDFC PayZapp", "com.enstage.wibmo.hdfc");
         registerBank(banks, "ICICI Bank", "com.csam.icici.bank.imobile");
         registerBank(banks, "SBI", "com.sbi.lotusintouch");
         registerBank(banks, "SBI", "com.sbi.SBIFreedomPlus");
+        registerBank(banks, "BHIM SBI Pay", "com.sbi.upi");
         registerBank(banks, "Axis Bank", "com.axis.mobile");
+        registerBank(banks, "Axis Pay", "com.upi.axispay");
         registerBank(banks, "Kotak Bank", "com.kotak.bank.mobile");
         registerBank(banks, "Kotak 811", "com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge");
         registerBank(banks, "Kotak Bank", "com.msf.kbank.mobile");

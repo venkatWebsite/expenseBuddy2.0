@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import {
   Dialog,
   DialogContent,
@@ -8,21 +9,13 @@ import {
 } from "@/components/ui/dialog";
 import {
   AlertTriangle,
-  Eye,
-  EyeOff,
+  BellRing,
   Loader2,
   Lock,
   Mail,
-  Server,
+  ShieldCheck,
 } from "lucide-react";
-import {
-  EMAIL_PROVIDERS,
-  EMAIL_PROVIDER_BY_ID,
-  detectEmailProvider,
-  type EmailProviderId,
-} from "@shared/email-mime";
-import { linkEmailAccount, type EmailSyncStatus } from "@/lib/email-sync";
-import { cn } from "@/lib/utils";
+import { connectGmailWithSso, type EmailSyncStatus } from "@/lib/email-sync";
 
 interface LinkEmailDialogProps {
   open: boolean;
@@ -31,306 +24,191 @@ interface LinkEmailDialogProps {
   initialProvider?: string;
   onClose: () => void;
   onLinked: (status: EmailSyncStatus, totalMessages?: number) => void;
+  onUsePushAlerts?: () => void;
 }
 
-const CHIP_PROVIDERS = EMAIL_PROVIDERS.filter((p) => p.id !== "zoho_com" && p.id !== "aol");
+function GoogleIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+      />
+    </svg>
+  );
+}
 
 export default function LinkEmailDialog({
   open,
-  initialEmail = "",
-  initialHost = "",
-  initialProvider = "",
   onClose,
   onLinked,
+  onUsePushAlerts,
 }: LinkEmailDialogProps) {
-  const [email, setEmail] = useState(initialEmail);
-  const [providerId, setProviderId] = useState<EmailProviderId>("gmail");
-  const [host, setHost] = useState(initialHost);
-  const [hostManuallyEdited, setHostManuallyEdited] = useState(false);
-  const [showServerEdit, setShowServerEdit] = useState(false);
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [isVerifying, setIsVerifying] = useState(false);
+  const isNative = Capacitor.isNativePlatform();
+  const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
-    setPassword("");
-    setShowPassword(false);
-    setEmail(initialEmail);
-    const detected = initialEmail ? detectEmailProvider(initialEmail) : null;
-    const presetFromProp =
-      initialProvider && initialProvider in EMAIL_PROVIDER_BY_ID
-        ? EMAIL_PROVIDER_BY_ID[initialProvider as EmailProviderId]
-        : null;
-    const resolved = presetFromProp || detected || EMAIL_PROVIDER_BY_ID.gmail;
-    setProviderId(resolved.id);
-    setHost(initialHost || resolved.host || "");
-    setHostManuallyEdited(Boolean(initialHost));
-    setShowServerEdit(resolved.id === "custom");
-  }, [open, initialEmail, initialHost, initialProvider]);
+    setErrorCode(null);
+    setIsConnecting(false);
+  }, [open]);
 
-  const activeProvider = EMAIL_PROVIDER_BY_ID[providerId] || EMAIL_PROVIDER_BY_ID.custom;
-
-  const handleEmailChange = (val: string) => {
-    setEmail(val);
+  const handleGoogleSso = async () => {
     setError(null);
-    if (!hostManuallyEdited && val.includes("@")) {
-      const detected = detectEmailProvider(val);
-      setProviderId(detected.id);
-      setHost(detected.host);
-      if (detected.id === "custom") {
-        setShowServerEdit(true);
-      }
-    }
-  };
-
-  const handleProviderSelect = (id: EmailProviderId) => {
-    setProviderId(id);
-    setError(null);
-    const preset = EMAIL_PROVIDER_BY_ID[id];
-    setHostManuallyEdited(false);
-    setHost(preset.host);
-    setShowServerEdit(id === "custom");
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    const cleanEmail = email.trim();
-    const cleanHost = host.trim();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setError("Enter a valid email address.");
-      return;
-    }
-    if (!cleanHost) {
-      setError("Enter your provider's IMAP server host (e.g. imap.gmail.com).");
-      return;
-    }
-    if (!password) {
-      setError("Enter your App Password to verify IMAP access.");
+    setErrorCode(null);
+    if (!isNative) {
+      setError(
+        "Passwordless Google Gmail SSO runs natively on the Android app via Google Play Services. No password is ever requested.",
+      );
       return;
     }
 
-    setIsVerifying(true);
+    setIsConnecting(true);
     try {
-      const result = await linkEmailAccount({
-        email: cleanEmail,
-        host: cleanHost,
-        port: 993,
-        provider: providerId,
-        password,
-      });
+      const result = await connectGmailWithSso();
+      if (result.cancelled) return;
       if (!result.ok || !result.status) {
-        setError(result.error || "Verification failed. Check your server host and App Password.");
+        setErrorCode(result.errorCode || null);
+        setError(
+          result.error || "Could not link Gmail with Google SSO. Please try again.",
+        );
         return;
       }
       onLinked(result.status, result.totalMessages);
       onClose();
     } finally {
-      setIsVerifying(false);
+      setIsConnecting(false);
     }
   };
 
+  const handlePushAlertsFallback = () => {
+    onClose();
+    onUsePushAlerts?.();
+  };
+
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !isVerifying && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && !isConnecting && onClose()}>
       <DialogContent className="max-w-[390px] rounded-3xl border-border bg-card text-foreground p-6 max-h-[90dvh] overflow-y-auto">
         <DialogHeader className="space-y-2 text-left">
           <div className="w-11 h-11 rounded-2xl bg-primary/12 border border-primary/20 flex items-center justify-center text-primary">
             <Mail className="w-5 h-5" />
           </div>
           <DialogTitle className="text-lg font-bold font-heading leading-snug">
-            Link Email Account
+            Connect Email (Passwordless SSO)
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
-            Connect any IMAP email to fetch verified bank &amp; UPI payment alerts (including ≤ ₹500)
-            for Today or custom dates.
+            Grant read-only access with Google Sign-In — no email password or App Password is ever
+            asked. Fetches verified bank &amp; UPI alerts (including ≤ ₹500) directly on your device.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 mt-2">
-          {/* Provider chips */}
-          <div className="space-y-1.5">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider ml-0.5">
-              Email Provider
+        <div className="space-y-3 mt-2">
+          {/* Primary SSO Button */}
+          <button
+            type="button"
+            disabled={isConnecting}
+            onClick={handleGoogleSso}
+            className="w-full py-3.5 px-4 rounded-2xl bg-white dark:bg-zinc-900 border border-border shadow-sm hover:bg-secondary/50 text-foreground text-sm font-bold active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 disabled:opacity-60"
+          >
+            {isConnecting ? (
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+            ) : (
+              <GoogleIcon className="w-4 h-4 shrink-0" />
+            )}
+            <span>
+              {isConnecting ? "Authorizing with Google..." : "Continue with Google (Gmail)"}
             </span>
-            <div className="flex flex-wrap gap-1.5">
-              {CHIP_PROVIDERS.map((p) => {
-                const active = providerId === p.id || (p.id === "zoho_in" && providerId === "zoho_com");
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleProviderSelect(p.id)}
-                    className={cn(
-                      "px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-all active:scale-95",
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                        : "bg-secondary/45 text-muted-foreground border-border/60 hover:text-foreground",
-                    )}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          </button>
 
-          {/* Email */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="link-email-address"
-              className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider ml-0.5"
-            >
-              Email Address
-            </label>
-            <input
-              id="link-email-address"
-              type="email"
-              value={email}
-              onChange={(e) => handleEmailChange(e.target.value)}
-              placeholder="you@gmail.com"
-              autoComplete="email"
-              className="w-full bg-secondary/40 border border-border/60 focus:border-primary/40 rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none transition-all"
-              required
-            />
-          </div>
-
-          {/* Outlook OAuth notice */}
-          {activeProvider.requiresOAuthNotice && (
-            <div
-              role="alert"
-              className="rounded-2xl bg-amber-500/12 border border-amber-500/30 p-3 flex items-start gap-2.5 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed"
-            >
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
-              <span>{activeProvider.appPasswordHint}</span>
+          {!isNative && (
+            <div className="rounded-2xl bg-secondary/55 border border-border/60 p-3 flex items-start gap-2.5 text-[11px] text-muted-foreground leading-relaxed">
+              <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              <span>
+                On the web preview, Google Gmail SSO is unavailable because it runs directly inside
+                the Android app via Google Play Services (zero passwords, zero backend storage).
+              </span>
             </div>
           )}
-
-          {/* IMAP Host */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="link-email-host"
-                className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider ml-0.5"
-              >
-                IMAP Server
-              </label>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
-                  993 (TLS)
-                </span>
-                {providerId !== "custom" && (
-                  <button
-                    type="button"
-                    onClick={() => setShowServerEdit((v) => !v)}
-                    className="text-[10px] font-semibold text-primary hover:underline"
-                  >
-                    {showServerEdit ? "Hide" : "Edit server"}
-                  </button>
-                )}
-              </div>
-            </div>
-            {showServerEdit || providerId === "custom" ? (
-              <div className="relative">
-                <Server className="w-3.5 h-3.5 text-muted-foreground/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="link-email-host"
-                  type="text"
-                  value={host}
-                  onChange={(e) => {
-                    setHost(e.target.value);
-                    setHostManuallyEdited(true);
-                    setError(null);
-                  }}
-                  placeholder="imap.example.com"
-                  className="w-full bg-secondary/40 border border-border/60 focus:border-primary/40 rounded-xl pl-9 pr-3 py-2 text-xs font-mono outline-none transition-all"
-                  required
-                />
-              </div>
-            ) : (
-              <div className="rounded-xl bg-secondary/35 border border-border/50 px-3 py-2 text-xs font-mono text-muted-foreground flex items-center gap-2">
-                <Server className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{host || "Auto-detected from email"}</span>
-              </div>
-            )}
-          </div>
-
-          {/* App Password */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="link-email-password"
-              className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider ml-0.5"
-            >
-              App Password
-            </label>
-            <div className="relative">
-              <input
-                id="link-email-password"
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setError(null);
-                }}
-                placeholder={providerId === "gmail" ? "xxxx xxxx xxxx xxxx" : "Enter App Password"}
-                autoComplete="off"
-                className="w-full bg-secondary/40 border border-border/60 focus:border-primary/40 rounded-xl pl-3.5 pr-10 py-2.5 text-sm font-medium outline-none transition-all"
-                required
-              />
-              <button
-                type="button"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            {!activeProvider.requiresOAuthNotice && (
-              <p className="text-[10px] text-muted-foreground leading-relaxed px-0.5">
-                {activeProvider.appPasswordHint}
-              </p>
-            )}
-          </div>
-
-          {/* Privacy strip */}
-          <div className="rounded-2xl bg-primary/8 border border-primary/15 px-3 py-2.5 flex items-start gap-2 text-[10px] text-muted-foreground leading-relaxed">
-            <Lock className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
-            <span>
-              Read-only IMAP over TLS (993) · Personal emails are never opened · Encrypted on device
-            </span>
-          </div>
 
           {error && (
             <div
               role="alert"
-              className="rounded-2xl bg-rose-500/10 border border-rose-500/25 px-3 py-2.5 text-[11px] font-medium text-rose-600 dark:text-rose-400 leading-snug"
+              className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 flex items-start gap-2.5 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed"
             >
-              {error}
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+              <div className="space-y-1.5">
+                <p className="font-semibold">{error}</p>
+                {errorCode === "oauth_not_configured" && (
+                  <p className="text-[10px] opacity-90">
+                    Setup: Google Cloud Console → APIs &amp; Services → enable{" "}
+                    <strong>Gmail API</strong> → Credentials → create an <strong>Android</strong>{" "}
+                    OAuth client for <code className="font-mono">com.expense_buddy.app</code> with
+                    your Play App Signing SHA-1. Meanwhile, use Bank Email Push Alerts below!
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
-          <div className="flex flex-col gap-2 pt-1">
-            <button
-              type="submit"
-              disabled={isVerifying}
-              className="w-full py-3 rounded-2xl bg-primary text-primary-foreground text-sm font-bold shadow-lg shadow-primary/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              {isVerifying && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isVerifying ? "Verifying IMAP..." : "Verify & Link Email"}
-            </button>
-            <button
-              type="button"
-              disabled={isVerifying}
-              onClick={onClose}
-              className="w-full py-2.5 rounded-2xl bg-secondary/60 text-foreground text-xs font-semibold hover:bg-secondary transition-colors"
-            >
-              Cancel
-            </button>
+          {/* Secondary Passwordless Option for Outlook / Yahoo / Samsung / Gmail */}
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-border/60" />
+            </div>
+            <div className="relative flex justify-center text-[10px] uppercase tracking-wider">
+              <span className="bg-card px-2 text-muted-foreground font-semibold">
+                Works with all email apps
+              </span>
+            </div>
           </div>
-        </form>
+
+          <button
+            type="button"
+            disabled={isConnecting}
+            onClick={handlePushAlertsFallback}
+            className="w-full py-3 px-4 rounded-2xl bg-secondary/50 hover:bg-secondary border border-border/60 text-foreground text-xs font-bold active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+          >
+            <BellRing className="w-4 h-4 text-primary shrink-0" />
+            <span>Use Bank Email Push Alerts (Outlook, Yahoo, Gmail)</span>
+          </button>
+          <p className="text-[10px] text-muted-foreground leading-relaxed text-center px-2">
+            Detects real-time bank alert notifications from Gmail, Outlook, Samsung Email &amp;
+            Yahoo Mail on Android — no password, no OAuth setup required.
+          </p>
+
+          {/* Privacy & Limited Use badge */}
+          <div className="rounded-2xl bg-primary/8 border border-primary/15 px-3.5 py-2.5 flex items-start gap-2 text-[10px] text-muted-foreground leading-relaxed">
+            <Lock className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+            <span>
+              Passwordless Google OAuth (gmail.readonly) · Header-first filter · Personal emails
+              never opened · On-device only · Revoke anytime
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={isConnecting}
+            onClick={onClose}
+            className="w-full py-2.5 rounded-2xl bg-secondary/60 text-foreground text-xs font-semibold hover:bg-secondary transition-colors"
+          >
+            Cancel
+          </button>
+        </div>
       </DialogContent>
     </Dialog>
   );

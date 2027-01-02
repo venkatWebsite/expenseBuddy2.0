@@ -17,13 +17,16 @@
         <package android:name="com.epifi.paisa" />
         <package android:name="indwin.c3.shareapp" />
         <package android:name="com.fampay.in" />
-        <!-- 14 Indian Banks (19 packages) -->
+        <!-- 14 Indian Banks (22 packages) -->
         <package android:name="com.hdfcbank.android.now" />
         <package android:name="com.snapwork.hdfc" />
+        <package android:name="com.enstage.wibmo.hdfc" />
         <package android:name="com.csam.icici.bank.imobile" />
         <package android:name="com.sbi.lotusintouch" />
         <package android:name="com.sbi.SBIFreedomPlus" />
+        <package android:name="com.sbi.upi" />
         <package android:name="com.axis.mobile" />
+        <package android:name="com.upi.axispay" />
         <package android:name="com.kotak.bank.mobile" />
         <package android:name="com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge" />
         <package android:name="com.msf.kbank.mobile" />

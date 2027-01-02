@@ -73,10 +73,13 @@ export const EMAIL_ALERT_APP_NAMES: string[] = [
 const BANK_APP_BY_PACKAGE: Record<string, string> = {
   "com.hdfcbank.android.now": "HDFC Bank",
   "com.snapwork.hdfc": "HDFC Bank",
+  "com.enstage.wibmo.hdfc": "HDFC PayZapp",
   "com.csam.icici.bank.imobile": "ICICI Bank",
   "com.sbi.lotusintouch": "SBI",
   "com.sbi.SBIFreedomPlus": "SBI",
+  "com.sbi.upi": "BHIM SBI Pay",
   "com.axis.mobile": "Axis Bank",
+  "com.upi.axispay": "Axis Pay",
   "com.kotak.bank.mobile": "Kotak Bank",
   "com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge": "Kotak 811",
   "com.msf.kbank.mobile": "Kotak Bank",
@@ -135,14 +138,23 @@ const DEDUPE_BUCKET_MS = 120_000;
 const OTP_SECURITY_REGEX =
   /\b(otp|one[\s-]?time[\s-]?pass(word|code)?|verification\s*code|passcode|mpin|upi\s*pin|cvv|pin\s*reset|login\s*alert|sign[\s-]?in|security\s*code|do\s*not\s*share)\b/i;
 
-const NON_TRANSACTION_REGEX =
-  /\b(failed|declined|unsuccessful|rejected|expired|cancelled|canceled|requested|requesting|collect\s*request|pay\s*request|cashback\s*offer|scratch\s*card|win\s*up\s*to|get\s*up\s*to|earn\s*cashback|win\s*cashback|offer|voucher|coupon|reminder|due\s*soon|autopay\s*setup|mandate\s*created|pending\s*approval|statement\s*(?:is\s*)?ready|e-?statement|monthly\s*statement|bill\s*(?:is\s*)?generated|minimum\s*due|total\s*due|payment\s*due|due\s*date|credit\s*limit|pre-?approved|loan\s*offer|apply\s*now|kyc\s*(?:update|pending|reminder)|emi\s*reminder|unsubscribe)\b/i;
+const HARD_REJECT_REGEX =
+  /\b(failed|declined|unsuccessful|rejected|expired|cancelled|canceled|requested|requesting|collect\s*request|pay\s*request|autopay\s*setup|mandate\s*created|pending\s*approval|will\s+be\s+(?:auto[\s-]?)?debited|statement\s*(?:is\s*)?ready|e-?statement|monthly\s*statement|bill\s*(?:is\s*)?generated|minimum\s*due|total\s*due|payment\s*due|due\s*date|credit\s*limit|pre-?approved|loan\s*offer|apply\s*now|kyc\s*(?:update|pending|reminder)|emi\s*reminder|due\s*soon)\b/i;
+
+const PROMO_REGEX =
+  /\b(cashback\s*offer|scratch\s*card|win\s*up\s*to|get\s*up\s*to|earn\s*cashback|win\s*cashback|offers?|voucher|coupon|reminder)\b/i;
+
+const CONFIRMED_TXN_LEAD_REGEX =
+  /(?:\b(?:you\s+(?:paid|sent|transferred)|(?:paid|sent|transferred)\s+(?:₹|rs\.?|inr)|has\s+been\s+(?:debited|credited)|is\s+(?:debited|credited)|debited\s+(?:from|by|for|with)|credited\s+(?:to|by|with)|payment\s+(?:successful|completed|done|received)|money\s+(?:sent|received|transfer))\b|(?:₹|rs\.?|inr)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\s+(?:paid|sent|debited|credited|received|transferred)\b)/i;
+
+const EMAIL_FOOTER_REGEX =
+  /(?:if\s+you\s+(?:have\s+not|did\s+not)\s+(?:authori[sz]e|perform|initiate|make)\b|this\s+is\s+(?:an?\s+)?(?:auto[\s-]?generated|system[\s-]?generated)\s+(?:e-?mail|alert|message)\b|please\s+do\s+not\s+reply\b|click\s+here\s+to\s+unsubscribe\b|\bto\s+unsubscribe\b|\bwarm\s+regards\b|\bbest\s+regards\b|\bdisclaimer\s*:).*$/i;
 
 const VERIFIED_BANK_ALERT_REGEX =
   /(?:\.bank\.in\b|hdfc\s*bank|hdfcbank|hdfc\.bank\.in|instaalerts?|icici\s*bank|icicibank|state\s*bank\s*of\s*india|\bsbi\b|sbi\.co\.in|axis\s*bank|axisbank|kotak(?:\s*mahindra)?\s*bank|kotak\s*811|kotak\.com|idfc\s*first|idfcfirstbank|indusind|canara\s*bank|canarabank|bank\s*of\s*baroda|bob\s*world|bankofbaroda|punjab\s*national\s*bank|\bpnb\b|pnbindia|federal\s*bank|federalbank|yes\s*bank|yesbank|au\s*(?:small\s*finance\s*)?bank|aubank|rbl\s*bank|rblbank|union\s*bank|indian\s*bank|bank\s*of\s*india|central\s*bank|uco\s*bank|indian\s*overseas|\biob\b|south\s*indian\s*bank|karur\s*vysya|karnataka\s*bank|city\s*union\s*bank|bandhan\s*bank|standard\s*chartered|hsbc|dbs\s*bank|airtel\s*payments\s*bank|paytm\s*payments\s*bank|india\s*post\s*payments\s*bank|sbi\s*card|onecard|american\s*express|amex|google\s*pay|\bgpay\b|googlepay-noreply|payments-noreply@google\.com|phonepe\.com|\bphonepe\b|paytm\.com|\bpaytm\b|amazon\s*pay|amazonpay\.in|cred\.club|\bcred\b|npci\.org\.in|\bbhim\b|jupiter\.money|epifi\.com|fi\s*money|sliceit\.com|mobikwik\.com|navi\.com)/i;
 
 const BANK_TXN_CONTEXT_REGEX =
-  /(?:\b(?:a\/c|acct|account|vpa|upi\s*(?:ref|txn|transaction|id|payment)|transaction\s*id|info\s*:|instaalert|transaction\s*alert|trf\s+to|you\s+paid|you\s+sent|paid\s+you|sent\s+you|money\s+sent|payment\s+receipt)\b|upi\/|ending\s*(?:with|in)?\s*[x*\d]+|debited\s*(?:from|by|for|with)|credited\s*(?:to|with|by)|card\s*(?:ending|xx|\*\*|no))/i;
+  /(?:\b(?:a\/c|acct|account|vpa|upi\s*(?:ref|txn|transaction|id|payment|transfer)|transaction\s*id|info\s*:|instaalert|transaction\s*alert|trf\s+to|you\s+paid|you\s+sent|paid\s+you|sent\s+you|money\s+sent|money\s+transfer|payment\s+receipt|payment\s+successful|payment\s+completed|imps|neft|rtgs)\b|upi\/|ending\s*(?:with|in)?\s*[x*\d]+|debited\s*(?:from|by|for|with)|credited\s*(?:to|with|by)|card\s*(?:ending|xx|\*\*|no))/i;
 
 const AMAZON_SHIPPING_REGEX =
   /\b(shipped|delivered|out\s*for\s*delivery|arriving|dispatched|order\s*confirmed|package|tracking|expected\s*by)\b/i;
@@ -154,13 +166,14 @@ const BALANCE_CLAUSE_REGEX =
   /(?:avl\.?\s*bal(?:ance)?|available\s*bal(?:ance)?|a\/c\s*bal(?:ance)?|bal(?:ance)?\s*(?:is|:)).*$/i;
 
 const AMOUNT_REGEX = /(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
+const AMOUNT_SUFFIX_REGEX = /\b([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:₹|rs\.?|inr)\b/i;
 
 // Income MUST be tested before expense so P2P "Rahul paid you ₹500" classifies as income.
 const INCOME_REGEX =
-  /\b(paid\s+you|sent\s+you|transferred\s+you|received|credited|refund|refunded|cashback\s+credited|cashback\s+received|got\s+(?:₹|rs\.?|inr))\b/i;
+  /\b(paid\s+you|sent\s+you|transferred\s+you|received|credited|credit\s+of|money\s+received|payment\s+received|successfully\s+received|added\s+to\s+your|refund|refunded|cashback\s+credited|cashback\s+received|got\s+(?:₹|rs\.?|inr))\b/i;
 
 const EXPENSE_REGEX =
-  /\b(paid|sent|debited|spent|transferred|charged|bill\s+paid|recharge\s+successful|payment\s+of|you\s+paid|you\s+sent|money\s+sent|auto[\s-]?paid|trf\s+to)\b/i;
+  /\b(paid|sent|debited|debit\s+of|deducted|withdrawn|spent|transferred|charged|bill\s+paid|recharge\s+successful|money\s+transfer|transfer\s+(?:of|to)|payment\s+(?:of|successful|completed|done|sent|made|to)|upi\s+payment|you\s+paid|you\s+sent|you\s+transferred|money\s+sent|sent\s+money|paid\s+successfully|successfully\s+(?:paid|sent|transferred)|auto[\s-]?paid|trf\s+to)\b/i;
 
 // UPI slash info pattern (e.g. "Info: UPI/P2M/700123456789/SWIGGY" or "Info: UPI/ZOMATO.")
 const UPI_SLASH_INFO_REGEX =
@@ -168,12 +181,13 @@ const UPI_SLASH_INFO_REGEX =
 
 const INCOME_PARTY_REGEXES = [
   /^([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)\s+(?:paid|sent|transferred)\s+you\b/i,
-  /\b(?:from|by)\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|to|for|at|ref|utr|upi|in|with|transaction|txn)\b|[.,!;:\-]|$)/i,
+  /\b(?:from|by)\s*:?\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|to|for|at|ref|utr|upi|in|with|transaction|txn)\b|[.,!;:\-]|$)/i,
   /^([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)\s+refunded\b/i,
 ];
 
 const EXPENSE_PARTY_REGEXES = [
-  /\b(?:to|at)\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|from|for|ref|utr|upi|in|with|is|was|successful|completed|transaction|txn)\b|[.,!;:\-]|$)/i,
+  /\b(?:to|at)\s*:?\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|from|for|ref|utr|upi|in|with|is|was|successful|completed|done|transaction|txn)\b|[.,!;:\-]|$)/i,
+  /\b(?:paid|sent|transferred)\s+([A-Za-z][A-Za-z0-9 .&'-]{1,48}?)\s+(?:₹|rs\.?|inr)\b/i,
   /\bfor\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|ref|utr|upi|transaction|txn)\b|[.,!;:]|$)/i,
 ];
 
@@ -184,7 +198,7 @@ const UTR_REF_REGEX = /\b(?:utr|ref(?:erence)?(?:\s*no\.?)?|txn\s*id|upi\s*ref)\
 const LONG_DIGITS_REGEX = /\b\d{10,}\b/g;
 
 const NON_MEANINGFUL_PARTY_REGEX =
-  /^(?:you|your|your\s+account|your\s+a\s+c|account|bank|upi|vpa|google\s*pay|phonepe|paytm|bhim|cred|amazon\s*pay|money|payment|rs|inr|₹|successful|completed|wallet|hdfc\s*bank|icici\s*bank|sbi|axis\s*bank|kotak\s*bank|gmail|outlook|mail|alert|instaalerts|customer|dear\s+customer)$/i;
+  /^(?:you|your|your\s+account|your\s+a\s+c|account|bank|upi|vpa|google\s*pay|phonepe|paytm|bhim|cred|amazon\s*pay|money|payment|rs|inr|₹|successful|successfully|completed|done|transfer|upi\s+payment|bank\s+transfer|money\s+transfer|merchant|wallet|hdfc\s*bank|icici\s*bank|sbi|axis\s*bank|kotak\s*bank|gmail|outlook|mail|alert|instaalerts|customer|dear\s+customer)$/i;
 
 const MERCHANT_HINT_REGEX =
   /\b(pvt|ltd|llp|inc|corp|store|mart|supermarket|grocery|groceries|foods?|restaurant|cafe|coffee|chai|tea|bakery|kitchen|biryani|pizza|burger|hotel|resorts?|pharmacy|medical|chemist|hospital|clinic|diagnostics|labs?|services?|solutions?|technologies|tech|traders|enterprises|motors|fuels?|petrol|diesel|telecom|broadband|electricity|power|gas|water|airlines?|railways?|metro|cabs?|travels?|cinema|cinemas|movies?|theater|theatre|subscription|studios?|swiggy|zomato|blinkit|zepto|instamart|bigbasket|dmart|dominos|kfc|mcdonalds|starbucks|chai\s*point|uber|ola|rapido|irctc|makemytrip|goibibo|redbus|amazon|flipkart|myntra|ajio|nykaa|meesho|croma|reliance|tata|jio|airtel|vodafone|bsnl|bescom|netflix|spotify|hotstar|prime|bookmyshow|apollo|pharmeasy|1mg|medplus|cult\.?fit|cred|bill|recharge)\b/i;
@@ -425,6 +439,14 @@ function resolveSourceMeta(input: {
   return null;
 }
 
+export function normalizeWhitespace(raw: string): string {
+  return (raw || "")
+    .replace(/[\u00A0\u2007\u202F\u2009]+/g, " ")
+    .replace(/[\u200B\uFEFF]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function parseUpiNotificationText(input: {
   packageName?: string;
   appId?: AlertSourceId;
@@ -435,34 +457,51 @@ export function parseUpiNotificationText(input: {
   const sourceMeta = resolveSourceMeta(input);
   if (!sourceMeta) return null;
 
-  const safeTitle = (input.title || "").trim();
-  const safeText = (input.text || "").trim();
-  const combined = `${safeTitle} ${safeText}`.replace(/\s+/g, " ").trim();
+  const safeTitle = normalizeWhitespace(input.title || "");
+  const safeText = normalizeWhitespace(input.text || "");
+  const combined = normalizeWhitespace(`${safeTitle} ${safeText}`);
   if (!combined) return null;
 
+  // Hard security/OTP check on FULL text first so OTPs are never missed
   if (OTP_SECURITY_REGEX.test(combined)) return null;
-  if (NON_TRANSACTION_REGEX.test(combined)) return null;
+
+  // Strip standard bank email disclaimers/footers before non-transaction checks
+  let effectiveText = safeText;
+  let effectiveCombined = combined;
+  if (sourceMeta.sourceKind === "bank_email") {
+    const strippedBody = safeText.replace(EMAIL_FOOTER_REGEX, "").trim();
+    if (strippedBody.length >= 20) effectiveText = strippedBody;
+    const strippedCombined = combined.replace(EMAIL_FOOTER_REGEX, "").trim();
+    if (strippedCombined.length >= 20) effectiveCombined = strippedCombined;
+  }
+
+  if (HARD_REJECT_REGEX.test(effectiveCombined)) return null;
+  const promoMatch = PROMO_REGEX.exec(effectiveCombined);
+  if (promoMatch) {
+    const hasConfirmedLead = CONFIRMED_TXN_LEAD_REGEX.test(effectiveCombined);
+    if (!hasConfirmedLead || promoMatch.index < 35) return null;
+  }
 
   let resolvedLabel = sourceMeta.label;
   if (sourceMeta.sourceKind === "bank_email") {
-    if (!VERIFIED_BANK_ALERT_REGEX.test(combined)) return null;
-    if (!BANK_TXN_CONTEXT_REGEX.test(combined)) return null;
-    const detectedBank = detectBankName(safeTitle, redactInlinePii(combined));
+    if (!VERIFIED_BANK_ALERT_REGEX.test(effectiveCombined)) return null;
+    if (!BANK_TXN_CONTEXT_REGEX.test(effectiveCombined)) return null;
+    const detectedBank = detectBankName(safeTitle, redactInlinePii(effectiveCombined));
     resolvedLabel = detectedBank ? `${detectedBank} Email` : "Bank Email";
   } else if (sourceMeta.sourceKind === "bank_app" && resolvedLabel === "Bank App") {
-    const detectedBank = detectBankName(safeTitle, redactInlinePii(combined));
+    const detectedBank = detectBankName(safeTitle, redactInlinePii(effectiveCombined));
     if (detectedBank) resolvedLabel = detectedBank;
   }
 
   if (sourceMeta.packageName === AMAZON_PACKAGE) {
-    if (AMAZON_SHIPPING_REGEX.test(combined)) return null;
-    if (!AMAZON_PAYMENT_KEYWORD_REGEX.test(combined)) return null;
+    if (AMAZON_SHIPPING_REGEX.test(effectiveCombined)) return null;
+    if (!AMAZON_PAYMENT_KEYWORD_REGEX.test(effectiveCombined)) return null;
   }
 
-  const scrubbed = redactInlinePii(combined.replace(BALANCE_CLAUSE_REGEX, ""));
+  const scrubbed = redactInlinePii(effectiveCombined.replace(BALANCE_CLAUSE_REGEX, ""));
   if (!scrubbed) return null;
 
-  const amountMatch = AMOUNT_REGEX.exec(scrubbed);
+  const amountMatch = AMOUNT_REGEX.exec(scrubbed) || AMOUNT_SUFFIX_REGEX.exec(scrubbed);
   if (!amountMatch) return null;
   const amount = Math.round(Number.parseFloat(amountMatch[1].replace(/,/g, "")) * 100) / 100;
   if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) return null;
@@ -475,10 +514,10 @@ export function parseUpiNotificationText(input: {
   }
   if (!type) return null;
 
-  const bodyScrubbed = redactInlinePii(safeText.replace(BALANCE_CLAUSE_REGEX, ""));
+  const bodyScrubbed = redactInlinePii(effectiveText.replace(BALANCE_CLAUSE_REGEX, ""));
   let merchant = extractCounterparty(scrubbed, safeTitle, bodyScrubbed, type, sourceMeta.sourceKind);
   if (!merchant) {
-    if (sourceMeta.sourceKind !== "upi_app" && !combined.toLowerCase().includes("upi")) {
+    if (sourceMeta.sourceKind !== "upi_app" && !effectiveCombined.toLowerCase().includes("upi")) {
       merchant = type === "income" ? "Bank Transfer Received" : "Bank Payment";
     } else {
       merchant = type === "income" ? "UPI Transfer Received" : "UPI Payment";

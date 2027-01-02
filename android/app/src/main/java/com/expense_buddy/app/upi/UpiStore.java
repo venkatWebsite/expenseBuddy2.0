@@ -24,6 +24,8 @@ public final class UpiStore {
     private static final String KEY_PENDING_QUEUE = "pending_queue";
     private static final String KEY_RECENT_FINGERPRINTS = "recent_fingerprints";
     private static final String KEY_LAST_ALERT_AT = "last_alert_at";
+    private static final String KEY_LAST_SEEN_AT = "last_seen_at";
+    private static final String KEY_LAST_SEEN_APP = "last_seen_app";
 
     private static final int MAX_QUEUE_SIZE = 100;
     private static final int MAX_FINGERPRINTS = 100;
@@ -49,6 +51,21 @@ public final class UpiStore {
 
     public static synchronized void recordLastAlertAt(Context context, long ts) {
         prefs(context).edit().putLong(KEY_LAST_ALERT_AT, ts).apply();
+    }
+
+    public static synchronized long getLastSeenAt(Context context) {
+        return prefs(context).getLong(KEY_LAST_SEEN_AT, 0L);
+    }
+
+    public static synchronized String getLastSeenApp(Context context) {
+        return prefs(context).getString(KEY_LAST_SEEN_APP, "");
+    }
+
+    public static synchronized void recordLastSeenAllowed(Context context, String appLabel, long ts) {
+        prefs(context).edit()
+                .putLong(KEY_LAST_SEEN_AT, ts)
+                .putString(KEY_LAST_SEEN_APP, appLabel == null ? "" : appLabel)
+                .apply();
     }
 
     public static synchronized boolean isEnabled(Context context) {

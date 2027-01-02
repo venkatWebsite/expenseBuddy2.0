@@ -49,9 +49,9 @@ export default function UpiConsentDialog({
             </p>
             <p className="text-muted-foreground leading-relaxed pl-5">
               Payment alerts from the UPI apps you enable (Google Pay, PhonePe, and Paytm by
-              default, plus optional others). Only if you separately switch them ON, Expense Buddy
-              also reads Indian bank app alerts and verified bank-sender transaction alert emails
-              to capture payments ≤ ₹500 when bank SMS alerts stop.
+              default, plus optional others), Indian bank app alerts, and verified bank-sender
+              transaction alert emails — so ₹500 and smaller payments are captured even when bank SMS
+              stops. You can toggle each source off individually anytime.
             </p>
           </div>
 

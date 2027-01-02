@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import {
+  Activity,
   ChevronDown,
   ChevronUp,
   ClipboardPaste,
   Landmark,
+  Loader2,
   MailCheck,
   RefreshCw,
   ShieldCheck,
@@ -26,14 +28,29 @@ import {
   type UpiSettings,
 } from "@/lib/upi-storage";
 import {
-  drainNativeUpiQueue,
   getNativeUpiStatus,
+  openAndroidBatterySettings,
   openAndroidNotificationSettings,
   processDetectedUpiEvent,
   syncNativeUpiConfig,
   type NativeUpiStatus,
 } from "@/lib/upi-bridge";
+import { syncAllUpiTransactions } from "@/lib/upi-sync";
 import { cn } from "@/lib/utils";
+
+function formatDiagTime(epochMs?: number): string {
+  if (!epochMs) return "";
+  try {
+    return new Date(epochMs).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
 
 export default function UpiSettingsCard() {
   const isNative = Capacitor.isNativePlatform();
@@ -45,20 +62,54 @@ export default function UpiSettingsCard() {
   const [pasteAppId, setPasteAppId] = useState<AlertSourceId>("google_pay");
   const [pasteText, setPasteText] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const refreshStatus = async () => {
     setIsRefreshing(true);
     try {
       const status = await getNativeUpiStatus();
       setNativeStatus(status);
-      if (isNative) {
-        const drained = await drainNativeUpiQueue();
-        if (drained > 0) {
-          toast.success(`Imported ${drained} new payment${drained === 1 ? "" : "s"}`);
-        }
-      }
     } finally {
       setIsRefreshing(false);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    setIsSyncing(true);
+    try {
+      const res = await syncAllUpiTransactions();
+      if (res.nativeStatus) setNativeStatus(res.nativeStatus);
+
+      if (res.emailAttempted && res.emailSummary && !res.emailSummary.ok) {
+        toast.error(res.emailSummary.error || "Email sync failed.");
+      } else if (res.totalNewPayments > 0) {
+        toast.success(
+          `Synced ${res.totalNewPayments} new payment${res.totalNewPayments === 1 ? "" : "s"}`,
+        );
+      } else if (!isNative && !res.emailAttempted) {
+        toast.info(
+          "Live UPI notification sync runs on the Android app. Connect Gmail SSO or use Quick Parse below.",
+        );
+      } else if (isNative && res.nativeStatus && !res.nativeStatus.permissionGranted) {
+        toast.warning("Grant Notification Access so Expense Buddy can read payment alerts.");
+      } else if (isNative && res.nativeStatus && !res.nativeStatus.listenerConnected) {
+        toast.info("Reconnecting background listener… pull down or tap Sync again in a few seconds.");
+      } else {
+        const scannedParts: string[] = [];
+        if (isNative) {
+          scannedParts.push(`${res.nativeScannedActive} active alert${res.nativeScannedActive === 1 ? "" : "s"}`);
+        }
+        if (res.emailAttempted && res.emailSummary) {
+          scannedParts.push(`${res.emailSummary.scannedInRange} email${res.emailSummary.scannedInRange === 1 ? "" : "s"}`);
+        }
+        toast.info(
+          scannedParts.length > 0
+            ? `Up to date — checked ${scannedParts.join(" & ")}, no new payments.`
+            : "All caught up — no new UPI payments found.",
+        );
+      }
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -105,9 +156,12 @@ export default function UpiSettingsCard() {
 
   const handleConsentAgree = async () => {
     setShowConsent(false);
+    const isFirstConsent = !settings.consentAcceptedAt;
     const next: UpiSettings = {
       ...settings,
       enabled: true,
+      trackBankEmails: isFirstConsent ? true : settings.trackBankEmails,
+      trackBankApps: isFirstConsent ? true : settings.trackBankApps,
       consentAcceptedAt: new Date().toISOString(),
     };
     await persistSettings(next);
@@ -119,7 +173,7 @@ export default function UpiSettingsCard() {
         toast.error("Please enable Notification Access in Android Settings → Apps → Expense Buddy.");
       }
     } else {
-      toast.success("UPI auto-tracking is now active");
+      toast.success("UPI, bank app & verified bank email tracking is now active");
     }
   };
 
@@ -269,8 +323,8 @@ export default function UpiSettingsCard() {
           </div>
         )}
 
-        {/* Privacy Assurance Strip */}
-        <div className="space-y-1.5">
+        {/* Privacy Assurance Strip & Sync CTA */}
+        <div className="space-y-2.5">
           <div className="rounded-2xl bg-secondary/45 border border-border/60 px-3.5 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground min-w-0">
               <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
@@ -288,21 +342,130 @@ export default function UpiSettingsCard() {
               </button>
             )}
           </div>
+
+          <button
+            type="button"
+            disabled={isSyncing}
+            onClick={handleSyncNow}
+            className="w-full py-2.5 px-4 rounded-2xl bg-primary/12 hover:bg-primary/18 border border-primary/25 text-primary text-xs font-bold active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {isSyncing ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5" />
+            )}
+            {isSyncing ? "Syncing UPI transactions..." : "Sync UPI Now"}
+          </button>
+
+          {/* Android Live Listener Health */}
+          {isNative && (
+            <div className="rounded-2xl bg-secondary/35 border border-border/60 p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                <Activity className="w-3 h-3 text-primary" />
+                Live Listener Health
+              </div>
+              <div className="space-y-1.5 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Notification Access</span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "font-bold text-[10px] px-2 py-0.5 rounded-full",
+                        nativeStatus?.permissionGranted
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                      )}
+                    >
+                      {nativeStatus?.permissionGranted ? "Granted" : "Missing"}
+                    </span>
+                    {!nativeStatus?.permissionGranted && (
+                      <button
+                        type="button"
+                        onClick={() => setShowConsent(true)}
+                        className="text-[10px] font-bold text-primary hover:underline"
+                      >
+                        Grant
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Background Service</span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "font-bold text-[10px] px-2 py-0.5 rounded-full",
+                        nativeStatus?.listenerConnected
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                      )}
+                    >
+                      {nativeStatus?.listenerConnected ? "Connected" : "Disconnected"}
+                    </span>
+                    {!nativeStatus?.listenerConnected && nativeStatus?.permissionGranted && (
+                      <button
+                        type="button"
+                        disabled={isSyncing}
+                        onClick={handleSyncNow}
+                        className="text-[10px] font-bold text-primary hover:underline"
+                      >
+                        Reconnect
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Battery Mode</span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "font-bold text-[10px] px-2 py-0.5 rounded-full",
+                        nativeStatus?.batteryOptimizationIgnored !== false
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                      )}
+                    >
+                      {nativeStatus?.batteryOptimizationIgnored !== false
+                        ? "Unrestricted"
+                        : "Optimized"}
+                    </span>
+                    {nativeStatus?.batteryOptimizationIgnored === false && (
+                      <button
+                        type="button"
+                        onClick={() => openAndroidBatterySettings()}
+                        className="text-[10px] font-bold text-primary hover:underline"
+                      >
+                        Fix
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {(nativeStatus?.lastSeenAt || nativeStatus?.lastAlertAt) && (
+                <div className="pt-1.5 border-t border-border/50 flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                  {nativeStatus.lastSeenAt ? (
+                    <span>
+                      Last seen alert: <strong>{nativeStatus.lastSeenApp || "Payment app"}</strong>{" "}
+                      · {formatDiagTime(nativeStatus.lastSeenAt)}
+                    </span>
+                  ) : null}
+                  {nativeStatus.lastAlertAt ? (
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                      Last captured payment: {formatDiagTime(nativeStatus.lastAlertAt)}
+                    </span>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          )}
+
           <p className="text-[10px] text-muted-foreground leading-relaxed px-1">
-            Reads UPI app alerts directly. Enable Bank Email Alerts below for guaranteed ≤ ₹500
-            coverage under Jan 2027 RBI rules.
+            Reads UPI app alerts directly. Bank App &amp; Bank Email Alerts keep ≤ ₹500 payments
+            tracked even when bank SMS alerts stop under Jan 2027 RBI rules.
           </p>
-          {isNative && nativeStatus?.lastAlertAt ? (
-            <p className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 px-1">
-              Last alert:{" "}
-              {new Date(nativeStatus.lastAlertAt).toLocaleString(undefined, {
-                month: "short",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </p>
-          ) : null}
         </div>
 
         {/* Capture Mode & Transaction Types */}
@@ -457,7 +620,7 @@ export default function UpiSettingsCard() {
         </div>
 
         {/* Opt-In Live Push Alerts for ≤ ₹500 (Android) */}
-        <div className="border-t border-border/60 pt-4 space-y-2.5">
+        <div id="upi-live-push-section" className="border-t border-border/60 pt-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-foreground">
               Live Push Alerts for ≤ ₹500 (Android)
