@@ -51,7 +51,7 @@ public class EmailImapAndMimeTest {
         assertTrue(plain.contains("CHAI POINT"));
         assertFalse(plain.contains("99999"));
 
-        assertTrue(EmailMimeExtractor.parseEmailTimestamp("Sat, 02 Jan 2027 10:30:00 IST") > 0L);
+        assertTrue(EmailMimeExtractor.parseEmailTimestamp("Sat, 02 Jan 2027 10:30:00 IST", null) > 0L);
     }
 
     @Test
@@ -131,8 +131,8 @@ public class EmailImapAndMimeTest {
 
     @Test
     public void fetchesOnlyVerifiedEmailsInDateWindowUsingBodyPeek() throws Exception {
-        long fromStartMs = EmailMimeExtractor.parseEmailTimestamp("Sat, 02 Jan 2027 00:00:00 +0000");
-        long toEndMs = EmailMimeExtractor.parseEmailTimestamp("Sat, 02 Jan 2027 23:59:59 +0000");
+        long fromStartMs = EmailMimeExtractor.parseEmailTimestamp("Sat, 02 Jan 2027 00:00:00 +0000", null);
+        long toEndMs = EmailMimeExtractor.parseEmailTimestamp("Sat, 02 Jan 2027 23:59:59 +0000", null);
 
         String hdr1 = "From: Friend <friend@gmail.com>\r\nSubject: Hi\r\nDate: Sat, 02 Jan 2027 09:00:00 +0000\r\n\r\n";
         String hdr2 = "From: HDFC Bank InstaAlerts <alerts@hdfcbank.net>\r\nSubject: Account alert\r\nDate: Sat, 02 Jan 2027 10:15:00 +0000\r\n\r\n";
