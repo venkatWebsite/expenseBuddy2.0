@@ -430,8 +430,9 @@ public class UpiTrackerPlugin extends Plugin {
         if (trackBankSms != null) {
             UpiStore.setTrackBankSms(context, trackBankSms);
         }
-        if (call.hasOption("autoSync12h")) {
-            UpiStore.setAutoSync12h(context, Boolean.TRUE.equals(call.getBoolean("autoSync12h", true)));
+        Boolean autoSync12h = call.getBoolean("autoSync12h");
+        if (autoSync12h != null) {
+            UpiStore.setAutoSync12h(context, autoSync12h);
         }
         JSArray packagesArg = call.getArray("enabledPackages");
         if (packagesArg != null) {
