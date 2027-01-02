@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import MobileContainer from "@/components/layout/mobile-container";
 import { INCOME_CATEGORIES, CATEGORIES } from "@/lib/mock-data";
 import {
@@ -45,6 +45,17 @@ export default function AddExpense() {
   const [newCatName, setNewCatName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [activeDraft, setActiveDraft] = useState<PendingUpiTransaction | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const customCatInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!showCustomInput) return;
+    const id = window.setTimeout(() => {
+      customCatInputRef.current?.focus({ preventScroll: true });
+      customCatInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 100);
+    return () => window.clearTimeout(id);
+  }, [showCustomInput]);
 
   const profile = getProfile();
   const currency = profile?.currency || "₹";
@@ -232,9 +243,9 @@ export default function AddExpense() {
         )}
       </header>
 
-      <form onSubmit={handleSubmit} className="space-y-6 pb-8">
+      <form onSubmit={handleSubmit} className="space-y-6 pb-16">
         {/* Main Form Card */}
-        <div className="bg-background rounded-[32px] p-7 shadow-sm border border-border/50 space-y-6">
+        <div className="bg-background rounded-[32px] p-5 sm:p-7 shadow-sm border border-border/50 space-y-6">
           {/* Amount Section */}
           <div className="flex flex-col items-center py-4 border-b border-border/50">
             <div className="flex bg-secondary/50 p-1.5 rounded-2xl border border-border/50 w-full mb-6">
@@ -260,9 +271,13 @@ export default function AddExpense() {
               </button>
             </div>
 
-            <div className="flex items-baseline justify-center text-foreground w-full">
+            <div
+              onClick={() => amountInputRef.current?.focus()}
+              className="flex items-baseline justify-center text-foreground w-full cursor-text"
+            >
               <span className="text-2xl font-bold text-primary mr-2">{currency}</span>
               <input
+                ref={amountInputRef}
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -271,7 +286,7 @@ export default function AddExpense() {
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
                 className="money text-5xl font-extrabold bg-transparent border-none outline-none w-full max-w-[260px] text-center placeholder:text-muted-foreground/25 font-heading appearance-none"
-                autoFocus
+                autoFocus={!editId}
                 required
               />
             </div>
@@ -328,7 +343,7 @@ export default function AddExpense() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
                 {visibleCategories.map((cat) => {
                   const Icon = getIconComponent(cat.icon);
                   const isSelected = selectedCategory === cat.id;
@@ -340,7 +355,7 @@ export default function AddExpense() {
                       whileTap={{ scale: 0.95 }}
                       onClick={() => setSelectedCategory(cat.id)}
                       className={cn(
-                        "flex flex-col items-center justify-center gap-2 p-2.5 rounded-2xl border-2 transition-all duration-200 min-h-[82px]",
+                        "flex flex-col items-center justify-center gap-2 px-1.5 py-2.5 rounded-2xl border-2 transition-all duration-200 min-h-[82px]",
                         isSelected
                           ? "border-primary bg-primary/5 shadow-sm"
                           : "border-transparent bg-secondary/20 hover:bg-secondary/40",
@@ -356,7 +371,7 @@ export default function AddExpense() {
                       </div>
                       <span
                         className={cn(
-                          "text-[9px] font-bold text-center leading-tight tracking-tight line-clamp-2 w-full px-0.5",
+                          "text-[9.5px] font-bold text-center leading-tight tracking-tight break-words w-full",
                           isSelected ? "text-primary" : "text-muted-foreground",
                         )}
                       >
@@ -398,6 +413,7 @@ export default function AddExpense() {
             >
               <div className="flex items-center gap-3">
                 <input
+                  ref={customCatInputRef}
                   type="text"
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
@@ -410,7 +426,6 @@ export default function AddExpense() {
                   placeholder="New category name..."
                   maxLength={32}
                   className="flex-1 bg-secondary/40 p-4 rounded-2xl border-none outline-none text-sm font-bold"
-                  autoFocus
                 />
                 <button
                   type="button"

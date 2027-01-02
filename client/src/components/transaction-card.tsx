@@ -161,20 +161,18 @@ export default function TransactionCard({
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <h3 className="font-semibold text-sm text-foreground truncate leading-snug">
-              {transaction.category}
-            </h3>
-            {transaction.source === "upi" && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-secondary/80 border border-border/60 text-[9px] font-bold text-muted-foreground shrink-0">
-                <UpiLogo appId={transaction.upiAppId} size={13} className="rounded-[3px]" />
-                <span>{transaction.upiApp || "UPI"}</span>
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground font-normal truncate">
+          <h3 className="font-semibold text-sm text-foreground truncate leading-snug">
+            {transaction.category}
+          </h3>
+          <p className="text-xs text-muted-foreground font-normal truncate leading-snug">
             {transaction.note}
           </p>
+          {transaction.source === "upi" && (
+            <span className="mt-1 inline-flex max-w-full items-center gap-1 px-1.5 py-0.5 rounded-md bg-secondary/80 border border-border/60 text-[9px] font-bold text-muted-foreground">
+              <UpiLogo appId={transaction.upiAppId} size={12} className="rounded-[3px] shrink-0" />
+              <span className="truncate">{transaction.upiApp || "UPI"}</span>
+            </span>
+          )}
         </div>
 
         <div className="text-right shrink-0">

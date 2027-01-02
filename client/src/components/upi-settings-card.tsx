@@ -623,6 +623,56 @@ export default function UpiSettingsCard() {
             {isSyncing ? "Syncing UPI transactions..." : "Sync UPI Now"}
           </button>
 
+          {/* Auto-Sync Every 12 Hours Toggle */}
+          <div className="rounded-2xl bg-secondary/40 border border-border/60 px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-foreground leading-tight">
+                Auto-Sync Every 12 Hours
+              </p>
+              <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">
+                {(() => {
+                  const lastTs = Math.max(
+                    settings.lastAutoSyncAt || 0,
+                    nativeStatus?.lastAutoSyncAt || 0,
+                  );
+                  if (!settings.autoSync12h) return "Paused — manual Sync UPI only";
+                  if (!lastTs) return "Checks live alerts & linked Gmail automatically";
+                  const nextTs = lastTs + 12 * 60 * 60 * 1000;
+                  const diffMs = nextTs - Date.now();
+                  const nextLabel =
+                    diffMs <= 0
+                      ? "due now"
+                      : `next in ${Math.max(1, Math.ceil(diffMs / 3_600_000))}h`;
+                  return `Last: ${formatDiagTime(lastTs)} · ${nextLabel}`;
+                })()}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.autoSync12h}
+              aria-label="Toggle auto-sync UPI transactions every 12 hours"
+              onClick={async () => {
+                const nextVal = !settings.autoSync12h;
+                await persistSettings({ ...settings, autoSync12h: nextVal });
+                toast.info(
+                  nextVal ? "Auto-sync every 12 hours enabled" : "12-hour auto-sync paused",
+                );
+              }}
+              className={cn(
+                "w-11 h-6 rounded-full relative transition-colors shrink-0",
+                settings.autoSync12h ? "bg-primary" : "bg-zinc-300 dark:bg-zinc-700",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-1 w-4 h-4 bg-white rounded-full transition-all shadow-sm",
+                  settings.autoSync12h ? "right-1" : "left-1",
+                )}
+              />
+            </button>
+          </div>
+
           {/* Android Live Listener Health */}
           {isNative && (
             <div className="rounded-2xl bg-secondary/35 border border-border/60 p-3 space-y-2">

@@ -31,6 +31,8 @@ export interface UpiSettings {
   trackBankSms: boolean;
   trackBankApps: boolean;
   trackBankEmails: boolean;
+  autoSync12h: boolean;
+  lastAutoSyncAt?: number;
   enabledAppIds: UpiAppId[];
   consentAcceptedAt?: string;
   settingsVersion?: number;
@@ -62,6 +64,7 @@ export const DEFAULT_UPI_SETTINGS: UpiSettings = {
   trackBankSms: false, // Enabled on consent opt-in (zero READ_SMS, DLT verified)
   trackBankApps: false, // Enabled on consent opt-in
   trackBankEmails: false, // Enabled on consent opt-in (RBI <= ₹500 fallback)
+  autoSync12h: true,
   enabledAppIds: [...DEFAULT_ENABLED_UPI_APP_IDS],
   settingsVersion: 2,
 };
@@ -105,6 +108,11 @@ export function getUpiSettings(): UpiSettings {
     trackBankSms: Boolean(parsed.trackBankSms),
     trackBankApps: Boolean(parsed.trackBankApps),
     trackBankEmails: Boolean(parsed.trackBankEmails),
+    autoSync12h: parsed.autoSync12h ?? true,
+    lastAutoSyncAt:
+      typeof parsed.lastAutoSyncAt === "number" && parsed.lastAutoSyncAt > 0
+        ? parsed.lastAutoSyncAt
+        : undefined,
     enabledAppIds: validIds,
     consentAcceptedAt:
       typeof parsed.consentAcceptedAt === "string" ? parsed.consentAcceptedAt : undefined,
@@ -144,6 +152,11 @@ export function saveUpiSettings(settings: UpiSettings) {
     JSON.stringify({ ...settings, settingsVersion: 2 }),
   );
   emitUpiUpdated();
+}
+
+export function recordLocalAutoSyncAt(ts: number = Date.now()) {
+  const current = getUpiSettings();
+  saveUpiSettings({ ...current, lastAutoSyncAt: ts });
 }
 
 export function getPendingUpiDrafts(): PendingUpiTransaction[] {

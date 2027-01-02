@@ -26,7 +26,7 @@ export default function UpiConsentDialog({
 }: UpiConsentDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onDecline()}>
-      <DialogContent className="max-w-[380px] rounded-3xl border-border bg-card text-foreground p-6">
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-[380px] rounded-3xl border-border bg-card text-foreground p-6 max-h-[85dvh] overflow-y-auto">
         <DialogHeader className="space-y-3 text-left">
           <div className="w-12 h-12 rounded-2xl bg-primary/12 border border-primary/20 flex items-center justify-center text-primary">
             <ShieldCheck className="w-6 h-6" />

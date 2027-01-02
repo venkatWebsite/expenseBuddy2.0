@@ -422,14 +422,14 @@ export default function Profile() {
                   aria-controls={`panel-${tab.id}`}
                   onClick={() => handleTabChange(tab.id)}
                   className={cn(
-                    "py-2 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all",
+                    "py-2 px-1.5 rounded-xl text-[10.5px] font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap",
                     selected
                       ? "bg-card text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {tab.icon}
-                  <span className="truncate">{tab.label}</span>
+                  <span className="shrink-0">{tab.icon}</span>
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
@@ -738,7 +738,7 @@ export default function Profile() {
                   <div className="w-9 h-9 rounded-xl bg-secondary/70 flex items-center justify-center text-primary">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
-                  <span className="text-sm font-bold">Privacy Policy (v2.3.0)</span>
+                  <span className="text-sm font-bold">Privacy Policy (v2.4.4)</span>
                 </div>
                 <ExternalLink className="w-4 h-4 text-muted-foreground" />
               </a>

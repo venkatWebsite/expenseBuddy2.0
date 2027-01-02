@@ -16,8 +16,8 @@ export default function MobileContainer({
   return (
     <div className="min-h-screen w-full bg-background flex justify-center">
       <div className={cn(
-        "w-full max-w-md bg-background min-h-screen relative",
-        withPadding && "px-4 pt-4 pb-32",
+        "w-full max-w-md bg-background min-h-screen relative overflow-x-hidden",
+        withPadding && "px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(8.5rem+env(safe-area-inset-bottom))]",
         className
       )}>
         {children}

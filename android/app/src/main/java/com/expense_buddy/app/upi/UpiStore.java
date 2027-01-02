@@ -30,6 +30,8 @@ public final class UpiStore {
     private static final String KEY_LAST_DIAG_STATUS = "last_diag_status";
     private static final String KEY_LAST_DIAG_SOURCE = "last_diag_source";
     private static final String KEY_LAST_DIAG_AT = "last_diag_at";
+    private static final String KEY_AUTO_SYNC_12H = "auto_sync_12h";
+    private static final String KEY_LAST_AUTO_SYNC_AT = "last_auto_sync_at";
 
     private static final int MAX_QUEUE_SIZE = 100;
     private static final int MAX_FINGERPRINTS = 100;
@@ -90,6 +92,22 @@ public final class UpiStore {
 
     public static synchronized long getLastDiagAt(Context context) {
         return prefs(context).getLong(KEY_LAST_DIAG_AT, 0L);
+    }
+
+    public static synchronized boolean isAutoSync12h(Context context) {
+        return prefs(context).getBoolean(KEY_AUTO_SYNC_12H, true);
+    }
+
+    public static synchronized void setAutoSync12h(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_AUTO_SYNC_12H, enabled).apply();
+    }
+
+    public static synchronized long getLastAutoSyncAt(Context context) {
+        return prefs(context).getLong(KEY_LAST_AUTO_SYNC_AT, 0L);
+    }
+
+    public static synchronized void recordLastAutoSyncAt(Context context, long ts) {
+        prefs(context).edit().putLong(KEY_LAST_AUTO_SYNC_AT, ts).apply();
     }
 
     public static synchronized boolean isEnabled(Context context) {

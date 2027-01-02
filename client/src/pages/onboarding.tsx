@@ -134,7 +134,7 @@ export default function Onboarding() {
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: "easeOut" }}
-        className="relative z-10 min-h-[100dvh] flex flex-col justify-between px-7 py-10 text-white"
+        className="relative z-10 min-h-[100dvh] flex flex-col justify-between px-7 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-[calc(2.5rem+env(safe-area-inset-bottom))] text-white"
       >
         {/* Top Brand Identity */}
         <div className="pt-4 flex flex-col items-center text-center">

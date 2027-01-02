@@ -199,9 +199,9 @@ const CONSUMER_WEBMAIL_DOMAINS = [
 
 const EMAIL_DOMAIN_REGEX = /[a-zA-Z0-9._%+-]+@([a-zA-Z0-9.-]+)/;
 const BANK_SENDER_DOMAIN_REGEX =
-  /(?:\.bank\.in$|hdfcbank|icicibank|sbi\.co\.in|statebank|sbicard|axisbank|kotak|idfcfirstbank|indusind|canarabank|bankofbaroda|pnb\.co\.in|pnbindia|federalbank|yesbank|aubank|rblbank|unionbankofindia|indianbank|bankofindia|centralbank|ucobank|iob\.in|southindianbank|kvbmail|ktkbank|cityunionbank|bandhanbank|\bsc\.com$|hsbc|dbs\.com|airtelbank|paytmbank|ippbonline|getonecard|aexp\.com|americanexpress)/i;
+  /(?:\.bank\.in$|hdfcbank|icicibank|sbi\.co\.in|sbi\.bank\.in|statebank|sbicard|axisbank|kotak|idfcfirstbank|idfcfirst|idfcbank|indusind|canarabank|bankofbaroda|bobfinancial|pnb\.co\.in|pnbindia|federalbank|yesbank|aubank|rblbank|unionbankofindia|indianbank|bankofindia|mahabank|bankofmaharashtra|jiopaymentsbank|equitasbank|ujjivan|dcbbank|tmbnet|csb\.co\.in|jkbank|psbindia|centralbank|ucobank|iob\.in|southindianbank|kvbmail|ktkbank|cityunionbank|bandhanbank|\bsc\.com$|hsbc|dbs\.com|airtelbank|paytmbank|ippbonline|getonecard|aexp\.com|americanexpress)/i;
 const UPI_APP_DOMAIN_REGEX =
-  /(?:googlepay|phonepe\.com|paytm\.com|amazonpay\.in|cred\.club|npci\.org\.in|jupiter\.money|epifi\.com|sliceit\.com|mobikwik\.com|navi\.com)/i;
+  /(?:googlepay|phonepe\.com|phonepe\.in|paytm\.com|paytm\.in|amazonpay\.in|cred\.club|bharatpe\.com|npci\.org\.in|jupiter\.money|epifi\.com|sliceit\.com|mobikwik\.com|navi\.com)/i;
 const GOOGLE_PAYMENT_SENDER_REGEX =
   /(?:payments-noreply@google\.com|noreply-googlepay@google\.com|googlepay-noreply@google\.com)/i;
 const GOOGLE_PAY_CONTEXT_REGEX = /(?:google\s*pay|\bgpay\b|upi)/i;

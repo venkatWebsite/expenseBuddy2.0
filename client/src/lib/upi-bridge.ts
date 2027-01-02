@@ -59,6 +59,8 @@ export interface NativeUpiStatus {
   signingSha1?: string;
   appVersionName?: string;
   appVersionCode?: number;
+  autoSync12h?: boolean;
+  lastAutoSyncAt?: number;
   enabledPackages: string[];
   installedEmailApps: string[];
   installedBankApps: string[];
@@ -96,6 +98,7 @@ interface UpiTrackerNativePlugin {
     trackBankSms?: boolean;
     trackBankApps?: boolean;
     trackBankEmails?: boolean;
+    autoSync12h?: boolean;
     enabledPackages?: string[];
   }): Promise<NativeUpiStatus>;
   drainPendingTransactions(): Promise<{ items: RawNativeUpiEvent[] }>;
@@ -142,6 +145,7 @@ interface UpiTrackerNativePlugin {
   }): Promise<{
     ok: boolean;
     scannedInRange?: number;
+    verifiedBankCount?: number;
     matchedAlerts?: number;
     items?: RawNativeUpiEvent[];
     error?: string;
@@ -251,6 +255,7 @@ export async function syncNativeUpiConfig(settings: UpiSettings): Promise<Native
       trackBankSms: settings.trackBankSms,
       trackBankApps: settings.trackBankApps,
       trackBankEmails: settings.trackBankEmails,
+      autoSync12h: settings.autoSync12h,
       enabledPackages,
     });
   } catch {

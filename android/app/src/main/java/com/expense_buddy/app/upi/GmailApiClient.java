@@ -31,10 +31,11 @@ public final class GmailApiClient {
     private static final String API_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
     private static final int CONNECT_TIMEOUT_MS = 10_000;
     private static final int READ_TIMEOUT_MS = 15_000;
-    private static final int MAX_LIST_IDS = 100;
-    private static final int MAX_METADATA_CHECKS = 80;
-    private static final int MAX_FULL_FETCHES = 50;
+    private static final int MAX_LIST_IDS = 150;
+    private static final int MAX_METADATA_CHECKS = 120;
+    private static final int MAX_FULL_FETCHES = 80;
     private static final int MAX_RESPONSE_BYTES = 1_048_576; // 1 MB guard per API call
+    private static final long CLOCK_SKEW_GRACE_MS = 300_000L; // 5-min grace for fresh alerts
 
     public static final class ProfileResult {
         public final boolean ok;
@@ -72,6 +73,7 @@ public final class GmailApiClient {
         public final boolean ok;
         public final int httpStatus;
         public final int scannedInRange;
+        public final int verifiedBankCount;
         public final int matchedAlerts;
         public final List<UpiNotificationParser.ParsedUpiNotification> items;
         public final String error;
@@ -83,9 +85,21 @@ public final class GmailApiClient {
                 int matchedAlerts,
                 List<UpiNotificationParser.ParsedUpiNotification> items,
                 String error) {
+            this(ok, httpStatus, scannedInRange, matchedAlerts, matchedAlerts, items, error);
+        }
+
+        public FetchResult(
+                boolean ok,
+                int httpStatus,
+                int scannedInRange,
+                int verifiedBankCount,
+                int matchedAlerts,
+                List<UpiNotificationParser.ParsedUpiNotification> items,
+                String error) {
             this.ok = ok;
             this.httpStatus = httpStatus;
             this.scannedInRange = scannedInRange;
+            this.verifiedBankCount = verifiedBankCount;
             this.matchedAlerts = matchedAlerts;
             this.items = items;
             this.error = error;
@@ -122,10 +136,13 @@ public final class GmailApiClient {
         long toSec = Math.max(fromSec + 3600L, (toEndMs / 1000L) + 3600L);
         return "after:" + fromSec + " before:" + toSec
                 + " (UPI OR debited OR credited OR paid OR sent OR transfer OR transaction"
-                + " OR txn OR debit OR credit OR Rs OR INR OR Bank OR BHIM"
-                + " OR InstaAlert OR \"Google Pay\" OR PhonePe OR Paytm OR HDFC OR ICICI"
-                + " OR SBI OR Axis OR Kotak OR IDFC OR IndusInd OR Canara OR Baroda OR PNB"
-                + " OR Federal OR \"YES Bank\" OR \"AU Bank\" OR RBL OR CRED OR AmazonPay)";
+                + " OR txn OR debit OR credit OR payment OR alert OR RRN OR UTR OR IMPS OR NEFT"
+                + " OR \"A/c\" OR Rs OR INR OR Bank OR BHIM OR InstaAlert OR \"Google Pay\""
+                + " OR PhonePe OR Paytm OR HDFC OR ICICI OR SBI OR Axis OR Kotak OR IDFC"
+                + " OR IndusInd OR Canara OR Baroda OR PNB OR Federal OR \"YES Bank\" OR \"AU Bank\""
+                + " OR RBL OR CRED OR AmazonPay OR Mahabank OR Jio OR Equitas OR Ujjivan OR DCB"
+                + " OR Bandhan OR Union OR IOB OR UCO OR HSBC OR DBS OR OneCard OR Amex"
+                + " OR PayZapp OR Jupiter OR Fi OR Slice OR MobiKwik OR Navi)";
     }
 
     public static ProfileResult parseProfileJson(String jsonBody, int httpStatus) {
@@ -243,7 +260,8 @@ public final class GmailApiClient {
             MessageHeaders headers = parseMetadataJson(jsonBody);
             if (headers == null) return null;
             if (headers.internalDateMs > 0L
-                    && (headers.internalDateMs < fromStartMs || headers.internalDateMs > toEndMs)) {
+                    && (headers.internalDateMs < fromStartMs
+                    || headers.internalDateMs > toEndMs + CLOCK_SKEW_GRACE_MS)) {
                 return null;
             }
             if (!EmailMimeExtractor.isVerifiedPaymentEmailHeader(headers.from, headers.subject)) {
@@ -390,7 +408,8 @@ public final class GmailApiClient {
                 MessageHeaders headers = parseMetadataJson(metaRes.body);
                 if (headers == null) continue;
                 if (headers.internalDateMs > 0L
-                        && (headers.internalDateMs < fromStartMs || headers.internalDateMs > toEndMs)) {
+                        && (headers.internalDateMs < fromStartMs
+                        || headers.internalDateMs > toEndMs + CLOCK_SKEW_GRACE_MS)) {
                     continue;
                 }
                 scannedInRange++;
@@ -411,6 +430,7 @@ public final class GmailApiClient {
                             false,
                             fullRes.statusCode,
                             scannedInRange,
+                            verifiedIds.size(),
                             matchedAlerts,
                             items,
                             friendlyHttpError(fullRes.statusCode, "Gmail authorization expired."));
@@ -425,7 +445,7 @@ public final class GmailApiClient {
                 }
             }
 
-            return new FetchResult(true, listRes.statusCode, scannedInRange, matchedAlerts, items, null);
+            return new FetchResult(true, listRes.statusCode, scannedInRange, verifiedIds.size(), matchedAlerts, items, null);
         } catch (Exception e) {
             return new FetchResult(false, 0, 0, 0, items, "Network error while syncing Gmail alerts.");
         }

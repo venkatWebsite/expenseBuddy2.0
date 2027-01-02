@@ -348,8 +348,11 @@ export default function EmailSyncCard() {
               >
                 {lastSummary.ok ? (
                   <span>
-                    Scanned <strong>{lastSummary.scannedInRange}</strong> emails · Matched{" "}
-                    <strong>{lastSummary.matchedAlerts}</strong> alerts ·{" "}
+                    Scanned <strong>{lastSummary.scannedInRange}</strong> emails
+                    {typeof lastSummary.verifiedBankCount === "number"
+                      ? ` (${lastSummary.verifiedBankCount} verified bank)`
+                      : ""}{" "}
+                    · Matched <strong>{lastSummary.matchedAlerts}</strong> alerts ·{" "}
                     <strong>{lastSummary.importedCount}</strong> saved ·{" "}
                     <strong>{lastSummary.queuedCount}</strong> queued ·{" "}
                     <strong>{lastSummary.duplicateCount}</strong> skipped dupes

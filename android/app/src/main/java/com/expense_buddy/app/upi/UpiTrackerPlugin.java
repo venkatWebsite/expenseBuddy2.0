@@ -74,11 +74,13 @@ public class UpiTrackerPlugin extends Plugin {
                 new ActivityResultContracts.StartIntentSenderForResult(),
                 this::handleGmailAuthResolutionResult);
         Context ctx = getContext();
-        if (ctx != null
-                && isNotificationAccessGranted(ctx)
-                && UpiStore.isEnabled(ctx)
-                && !UpiNotificationListenerService.isListenerConnected()) {
-            UpiNotificationListenerService.requestServiceRebind(ctx);
+        if (ctx != null) {
+            if (isNotificationAccessGranted(ctx)
+                    && UpiStore.isEnabled(ctx)
+                    && !UpiNotificationListenerService.isListenerConnected()) {
+                UpiNotificationListenerService.requestServiceRebind(ctx);
+            }
+            UpiPeriodicSyncJobService.scheduleOrCancel(ctx);
         }
     }
 
@@ -313,6 +315,9 @@ public class UpiTrackerPlugin extends Plugin {
         if (!verName.isEmpty()) result.put("appVersionName", verName);
         long verCode = getAppVersionCode(context);
         if (verCode > 0L) result.put("appVersionCode", verCode);
+        result.put("autoSync12h", UpiStore.isAutoSync12h(context));
+        long lastAutoSyncAt = UpiStore.getLastAutoSyncAt(context);
+        if (lastAutoSyncAt > 0L) result.put("lastAutoSyncAt", lastAutoSyncAt);
 
         JSArray packages = new JSArray();
         for (String pkg : UpiStore.getEnabledPackages(context)) {
@@ -425,6 +430,9 @@ public class UpiTrackerPlugin extends Plugin {
         if (trackBankSms != null) {
             UpiStore.setTrackBankSms(context, trackBankSms);
         }
+        if (call.hasOption("autoSync12h")) {
+            UpiStore.setAutoSync12h(context, Boolean.TRUE.equals(call.getBoolean("autoSync12h", true)));
+        }
         JSArray packagesArg = call.getArray("enabledPackages");
         if (packagesArg != null) {
             Set<String> allowed = new HashSet<>();
@@ -442,6 +450,7 @@ public class UpiTrackerPlugin extends Plugin {
             }
             UpiNotificationListenerService.scanActiveNotifications(context);
         }
+        UpiPeriodicSyncJobService.scheduleOrCancel(context);
         call.resolve(buildStatusJs(context));
     }
 
@@ -458,6 +467,7 @@ public class UpiTrackerPlugin extends Plugin {
         Context context = getContext();
         UpiStore.clearAll(context);
         EmailCredentialStore.clear(context);
+        UpiPeriodicSyncJobService.scheduleOrCancel(context);
         JSObject result = new JSObject();
         result.put("ok", true);
         call.resolve(result);
@@ -771,6 +781,7 @@ public class UpiTrackerPlugin extends Plugin {
                     ? profile.emailAddress
                     : email;
             EmailCredentialStore.saveVerifiedGmailSso(context, resolvedEmail, profile.totalMessages);
+            UpiPeriodicSyncJobService.scheduleOrCancel(context);
             JSObject out = new JSObject();
             out.put("ok", true);
             out.put("totalMessages", profile.totalMessages);
@@ -831,9 +842,11 @@ public class UpiTrackerPlugin extends Plugin {
             }
         }
         EmailCredentialStore.recordSyncResult(context, fetched.items.size(), null);
+        UpiStore.recordLastAutoSyncAt(context, System.currentTimeMillis());
         JSObject out = new JSObject();
         out.put("ok", true);
         out.put("scannedInRange", fetched.scannedInRange);
+        out.put("verifiedBankCount", fetched.verifiedBankCount);
         out.put("matchedAlerts", fetched.matchedAlerts);
         out.put("items", items);
         out.put("status", emailStatusJs(context));
@@ -879,6 +892,7 @@ public class UpiTrackerPlugin extends Plugin {
             }
             try {
                 EmailCredentialStore.saveVerified(context, email.trim(), host.trim(), port, provider, normalizedPass);
+                UpiPeriodicSyncJobService.scheduleOrCancel(context);
                 out.put("ok", true);
                 out.put("totalMessages", verify.totalMessages);
                 out.put("status", emailStatusJs(context));
@@ -947,6 +961,7 @@ public class UpiTrackerPlugin extends Plugin {
                             .revokeAccess(revokeReq)
                             .addOnCompleteListener(task -> {
                                 EmailCredentialStore.clear(context);
+                                UpiPeriodicSyncJobService.scheduleOrCancel(context);
                                 JSObject out = new JSObject();
                                 out.put("ok", true);
                                 out.put("status", emailStatusJs(context));
@@ -960,6 +975,7 @@ public class UpiTrackerPlugin extends Plugin {
         }
 
         EmailCredentialStore.clear(context);
+        UpiPeriodicSyncJobService.scheduleOrCancel(context);
         JSObject out = new JSObject();
         out.put("ok", true);
         out.put("status", emailStatusJs(context));

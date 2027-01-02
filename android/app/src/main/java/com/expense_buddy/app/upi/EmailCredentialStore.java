@@ -224,6 +224,15 @@ public final class EmailCredentialStore {
         return obj;
     }
 
+    public static synchronized boolean isLinkedAndVerified(Context context) {
+        SharedPreferences sp = prefs(context);
+        String email = sp.getString(KEY_EMAIL, null);
+        String authMode = getAuthMode(context);
+        boolean isSsoLinked = AUTH_MODE_GMAIL_SSO.equals(authMode) && email != null && !email.isEmpty();
+        boolean isImapLinked = email != null && !email.isEmpty() && sp.getString(KEY_ENC_PASS, null) != null;
+        return (isSsoLinked || isImapLinked) && sp.getBoolean(KEY_VERIFIED, false);
+    }
+
     public static synchronized void clear(Context context) {
         prefs(context).edit().clear().apply();
     }

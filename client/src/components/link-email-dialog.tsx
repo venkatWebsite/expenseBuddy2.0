@@ -144,7 +144,7 @@ export default function LinkEmailDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !isConnecting && onClose()}>
-      <DialogContent className="max-w-[390px] rounded-3xl border-border bg-card text-foreground p-6 max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-[390px] rounded-3xl border-border bg-card text-foreground p-6 max-h-[85dvh] overflow-y-auto">
         <DialogHeader className="space-y-2 text-left">
           <div className="w-11 h-11 rounded-2xl bg-primary/12 border border-primary/20 flex items-center justify-center text-primary">
             <Mail className="w-5 h-5" />

@@ -11,7 +11,7 @@
     "build": "npm run build:client",
     "start": "node dist/index.cjs",
     "check": "tsc",
-    "test": "node --import tsx --test client/src/lib/__tests__/upi-parser.test.ts client/src/lib/__tests__/email-imap.test.ts",
+    "test": "node --import tsx --test client/src/lib/__tests__/upi-parser.test.ts client/src/lib/__tests__/email-imap.test.ts client/src/lib/__tests__/period-filter.test.ts",
     "db:push": "drizzle-kit push",
     "android:sync": "npm run build:client && npx cap sync android",
     "android:build:apk": "npm run android:sync && ./android/gradlew -p android assembleRelease",

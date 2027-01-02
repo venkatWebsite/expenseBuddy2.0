@@ -19,6 +19,8 @@ import {
   handleAndroidAuthCallback,
 } from "@/lib/auth";
 import { startNativeUpiListeners } from "@/lib/upi-bridge";
+import { startUpiAutoSyncScheduler } from "@/lib/upi-sync";
+import { useMobileInputAutoFocus } from "@/hooks/use-mobile-input-focus";
 
 function ProtectedRoute({ component: Component, ...rest }: any) {
   const profile = getProfile();
@@ -32,6 +34,10 @@ function NativeBridgeListeners() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     return startNativeUpiListeners();
+  }, []);
+
+  useEffect(() => {
+    return startUpiAutoSyncScheduler();
   }, []);
 
   useEffect(() => {
@@ -114,6 +120,7 @@ function useDocumentDarkMode() {
 
 function App() {
   const isDark = useDocumentDarkMode();
+  useMobileInputAutoFocus();
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -121,6 +128,8 @@ function App() {
       <SonnerToaster
         position="top-center"
         theme={isDark ? "dark" : "light"}
+        offset={{ top: "calc(env(safe-area-inset-top) + 12px)" }}
+        mobileOffset={{ top: "calc(env(safe-area-inset-top) + 12px)" }}
         richColors
         closeButton
       />

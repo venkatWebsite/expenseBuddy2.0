@@ -77,10 +77,10 @@ public final class EmailMimeExtractor {
     };
 
     private static final Pattern BANK_SENDER_DOMAIN_PATTERN = Pattern.compile(
-            "(?i)(?:\\.bank\\.in$|hdfcbank|icicibank|sbi\\.co\\.in|statebank|sbicard|axisbank|kotak|idfcfirstbank|indusind|canarabank|bankofbaroda|pnb\\.co\\.in|pnbindia|federalbank|yesbank|aubank|rblbank|unionbankofindia|indianbank|bankofindia|centralbank|ucobank|iob\\.in|southindianbank|kvbmail|ktkbank|cityunionbank|bandhanbank|\\bsc\\.com$|hsbc|dbs\\.com|airtelbank|paytmbank|ippbonline|getonecard|aexp\\.com|americanexpress)");
+            "(?i)(?:\\.bank\\.in$|hdfcbank|icicibank|sbi\\.co\\.in|sbi\\.bank\\.in|statebank|sbicard|axisbank|kotak|idfcfirstbank|idfcfirst|idfcbank|indusind|canarabank|bankofbaroda|bobfinancial|pnb\\.co\\.in|pnbindia|federalbank|yesbank|aubank|rblbank|unionbankofindia|indianbank|bankofindia|mahabank|bankofmaharashtra|jiopaymentsbank|equitasbank|ujjivan|dcbbank|tmbnet|csb\\.co\\.in|jkbank|psbindia|centralbank|ucobank|iob\\.in|southindianbank|kvbmail|ktkbank|cityunionbank|bandhanbank|\\bsc\\.com$|hsbc|dbs\\.com|airtelbank|paytmbank|ippbonline|getonecard|aexp\\.com|americanexpress)");
 
     private static final Pattern UPI_APP_DOMAIN_PATTERN = Pattern.compile(
-            "(?i)(?:googlepay|phonepe\\.com|paytm\\.com|amazonpay\\.in|cred\\.club|npci\\.org\\.in|jupiter\\.money|epifi\\.com|sliceit\\.com|mobikwik\\.com|navi\\.com)");
+            "(?i)(?:googlepay|phonepe\\.com|phonepe\\.in|paytm\\.com|paytm\\.in|amazonpay\\.in|cred\\.club|bharatpe\\.com|npci\\.org\\.in|jupiter\\.money|epifi\\.com|sliceit\\.com|mobikwik\\.com|navi\\.com)");
 
     private static final Pattern GOOGLE_PAYMENT_SENDER_PATTERN = Pattern.compile(
             "(?i)(?:payments-noreply@google\\.com|noreply-googlepay@google\\.com|googlepay-noreply@google\\.com)");

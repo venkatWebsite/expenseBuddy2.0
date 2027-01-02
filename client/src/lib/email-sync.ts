@@ -14,7 +14,7 @@ import {
 } from "./upi-bridge";
 
 export const EMAIL_SYNC_UPDATED_EVENT = "expense-buddy:email-sync-updated";
-export type DateRangePreset = "today" | "7d" | "month" | "custom";
+export type DateRangePreset = "24h" | "today" | "7d" | "month" | "custom";
 
 export interface EmailSyncStatus {
   linked: boolean;
@@ -35,6 +35,7 @@ export interface EmailSyncStatus {
 export interface EmailFetchSummary {
   ok: boolean;
   scannedInRange: number;
+  verifiedBankCount?: number;
   matchedAlerts: number;
   importedCount: number;
   queuedCount: number;
@@ -149,6 +150,14 @@ export function computeDateRangeBounds(opts: {
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
   const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
 
+  if (opts.preset === "24h") {
+    return {
+      ok: true,
+      fromStartMs: now.getTime() - ONE_DAY_MS,
+      toEndMs: now.getTime() + 300_000,
+      label: "Last 24 Hours",
+    };
+  }
   if (opts.preset === "today") {
     return {
       ok: true,
@@ -442,6 +451,7 @@ export async function fetchLinkedEmailTransactions(opts: {
   }
 
   let scannedInRange = 0;
+  let verifiedBankCount: number | undefined;
   let matchedAlerts = 0;
   let items: RawNativeUpiEvent[] = [];
 
@@ -465,6 +475,8 @@ export async function fetchLinkedEmailTransactions(opts: {
         };
       }
       scannedInRange = res.scannedInRange || 0;
+      verifiedBankCount =
+        typeof res.verifiedBankCount === "number" ? res.verifiedBankCount : undefined;
       matchedAlerts = res.matchedAlerts || 0;
       items = Array.isArray(res.items) ? res.items : [];
     } catch {
@@ -565,6 +577,7 @@ export async function fetchLinkedEmailTransactions(opts: {
   return {
     ok: true,
     scannedInRange,
+    verifiedBankCount,
     matchedAlerts,
     importedCount,
     queuedCount,

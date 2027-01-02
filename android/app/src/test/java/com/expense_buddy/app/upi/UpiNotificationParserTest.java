@@ -512,4 +512,49 @@ public class UpiNotificationParserTest {
                         "Dear Customer, Your UPI transaction of INR 500.00 has failed.",
                         1_700_000_000_000L));
     }
+
+    @Test
+    public void parsesBankEmailDisclaimersAndHtmlTablePayeesWhileRejectingRealOtps() {
+        UpiNotificationParser.ParsedUpiNotification withDisclaimer =
+                UpiNotificationParser.parse(
+                        GMAIL,
+                        "IDFC FIRST Bank",
+                        "Dear Customer, your A/c XX7195 is debited by Rs. 150.00 on 02/01/27 to SWIGGY. Ref 676233869136. Important Security Tip: IDFC FIRST Bank will never ask for OTP/CVV/MPIN, do not share. Apply now for pre-approved loan. Team IDFC FIRST Bank",
+                        1_700_000_000_000L);
+        assertNotNull(withDisclaimer);
+        assertEquals(150.0, withDisclaimer.amount, 0.001);
+        assertEquals("expense", withDisclaimer.type);
+        assertEquals("SWIGGY", withDisclaimer.merchant);
+        assertEquals("IDFC FIRST Bank Email", withDisclaimer.upiAppLabel);
+        assertEquals("bank_email", withDisclaimer.sourceKind);
+
+        UpiNotificationParser.ParsedUpiNotification htmlTableBeneficiary =
+                UpiNotificationParser.parse(
+                        GMAIL,
+                        "IDFC FIRST Bank Transaction Alert",
+                        "Transaction Alert Amount: Rs. 250.00 Account: XX7195 Debited Beneficiary: VEN-KATARAMANAN P UTR: 676233869199 Important Security Notice: IDFC FIRST Bank will never ask for OTP or MPIN.",
+                        1_700_000_000_000L);
+        assertNotNull(htmlTableBeneficiary);
+        assertEquals(250.0, htmlTableBeneficiary.amount, 0.001);
+        assertEquals("VEN-KATARAMANAN P", htmlTableBeneficiary.merchant);
+        assertNotEquals("Bank Payment", htmlTableBeneficiary.merchant);
+        assertEquals("IDFC FIRST Bank Email", htmlTableBeneficiary.upiAppLabel);
+
+        UpiNotificationParser.ParsedUpiNotification htmlTableMerchant =
+                UpiNotificationParser.parse(
+                        GMAIL,
+                        "IDFC FIRST Bank Transaction Alert",
+                        "Your account XX7195 is debited. Amount: Rs. 320.00 Merchant: SWIGGY Txn Ref: 676233869200. Regards, Team IDFC FIRST Bank",
+                        1_700_000_000_000L);
+        assertNotNull(htmlTableMerchant);
+        assertEquals(320.0, htmlTableMerchant.amount, 0.001);
+        assertEquals("SWIGGY", htmlTableMerchant.merchant);
+
+        assertNull(
+                UpiNotificationParser.parse(
+                        GMAIL,
+                        "OTP for UPI transaction",
+                        "Your OTP for Rs. 500 is 654321. Do not share with anyone.",
+                        1_700_000_000_000L));
+    }
 }

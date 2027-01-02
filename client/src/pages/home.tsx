@@ -22,6 +22,14 @@ import { Capacitor } from "@capacitor/core";
 import { Transaction } from "@/lib/mock-data";
 import { formatCurrency, parseMonthKey, cn } from "@/lib/utils";
 import {
+  computeCarryForwardBalance,
+  filterTransactionsByPeriod,
+  getAvailableMonths,
+  getAvailableYears,
+  getPeriodDisplayMeta,
+  type PeriodScope,
+} from "@/lib/period-filter";
+import {
   Bell,
   Mail,
   TrendingUp,
@@ -54,7 +62,9 @@ export default function Home() {
   const [greeting] = useState(getGreeting);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [pendingDrafts, setPendingDrafts] = useState<PendingUpiTransaction[]>([]);
+  const [periodScope, setPeriodScope] = useState<PeriodScope>("month");
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"));
+  const [selectedYear, setSelectedYear] = useState(format(new Date(), "yyyy"));
   const [swipedId, setSwipedId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<"all" | "income" | "expense">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -140,38 +150,38 @@ export default function Home() {
     toast.success("Transaction deleted");
   };
 
-  const monthTransactions = useMemo(
-    () =>
-      transactions.filter(
-        (t) => format(new Date(t.date), "yyyy-MM") === selectedMonth,
-      ),
-    [transactions, selectedMonth],
+  const availableMonths = useMemo(() => getAvailableMonths(transactions), [transactions]);
+  const availableYears = useMemo(() => getAvailableYears(transactions), [transactions]);
+
+  const periodTransactions = useMemo(
+    () => filterTransactionsByPeriod(transactions, periodScope, selectedMonth, selectedYear),
+    [transactions, periodScope, selectedMonth, selectedYear],
   );
 
-  // starting balance = cumulative net (income - expense) from all previous months (local timezone)
-  const monthStart = parseMonthKey(selectedMonth);
+  const periodMeta = useMemo(
+    () => getPeriodDisplayMeta(periodScope, selectedMonth, selectedYear, transactions),
+    [periodScope, selectedMonth, selectedYear, transactions],
+  );
+
   const startingBalance = useMemo(
-    () =>
-      transactions
-        .filter((t) => new Date(t.date) < monthStart)
-        .reduce((acc, t) => acc + (t.type === "income" ? t.amount : -t.amount), 0),
-    [transactions, monthStart.getTime()],
+    () => computeCarryForwardBalance(transactions, periodScope, selectedMonth, selectedYear),
+    [transactions, periodScope, selectedMonth, selectedYear],
   );
 
   const income = useMemo(
     () =>
-      monthTransactions
+      periodTransactions
         .filter((t) => t.type === "income")
         .reduce((acc, t) => acc + t.amount, 0),
-    [monthTransactions],
+    [periodTransactions],
   );
 
   const expense = useMemo(
     () =>
-      monthTransactions
+      periodTransactions
         .filter((t) => t.type === "expense")
         .reduce((acc, t) => acc + t.amount, 0),
-    [monthTransactions],
+    [periodTransactions],
   );
 
   const upiSpent = useMemo(
@@ -179,15 +189,9 @@ export default function Home() {
     [transactions, upiSpendLimitPeriod],
   );
 
-  const availableMonths = useMemo(() => {
-    const set = new Set(transactions.map((t) => format(new Date(t.date), "yyyy-MM")));
-    set.add(format(new Date(), "yyyy-MM"));
-    return Array.from(set).sort().reverse();
-  }, [transactions]);
-
   const filteredTransactions = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return monthTransactions.filter((t) => {
+    return periodTransactions.filter((t) => {
       if (filterType !== "all" && t.type !== filterType) return false;
       if (!query) return true;
       return (
@@ -196,11 +200,25 @@ export default function Home() {
         (t.upiApp || "").toLowerCase().includes(query)
       );
     });
-  }, [monthTransactions, filterType, searchQuery]);
+  }, [periodTransactions, filterType, searchQuery]);
 
-  // include carry-forward from previous months
+  const handleScopeChange = (nextScope: PeriodScope) => {
+    if (nextScope === "month" && periodScope === "year") {
+      const newestInYear = availableMonths.find((m) => m.startsWith(`${selectedYear}-`));
+      if (newestInYear) setSelectedMonth(newestInYear);
+    }
+    setPeriodScope(nextScope);
+  };
+
+  const handleMonthChange = (nextMonth: string) => {
+    setSelectedMonth(nextMonth);
+    const yr = nextMonth.slice(0, 4);
+    if (yr) setSelectedYear(yr);
+  };
+
+  // include carry-forward from previous periods (0 for All)
   const totalBalance = startingBalance + income - expense;
-  const overBudget = Boolean(monthlyBudget && expense > monthlyBudget);
+  const overBudget = Boolean(periodScope === "month" && monthlyBudget && expense > monthlyBudget);
   const overUpiLimit = Boolean(upiSpendLimit && upiSpent > upiSpendLimit);
   const overIncome = expense > income && income > 0;
   const showWarning = notificationsEnabled && (overBudget || overUpiLimit || overIncome);
@@ -214,8 +232,14 @@ export default function Home() {
     if (overBudget && monthlyBudget) {
       return `Budget alert: You've spent ${formatCurrency(expense, currency)} of your ${formatCurrency(monthlyBudget, currency)} monthly budget.`;
     }
-    return `Warning: Your expenses (${formatCurrency(expense, currency)}) have exceeded your income (${formatCurrency(income, currency)}) for this month.`;
-  }, [overUpiLimit, upiSpendLimit, upiSpendLimitPeriod, upiSpent, overBudget, monthlyBudget, expense, income, currency]);
+    const scopeText =
+      periodScope === "month"
+        ? "this month"
+        : periodScope === "year"
+          ? `in ${selectedYear}`
+          : "overall";
+    return `Warning: Your expenses (${formatCurrency(expense, currency)}) have exceeded your income (${formatCurrency(income, currency)}) ${scopeText}.`;
+  }, [overUpiLimit, upiSpendLimit, upiSpendLimitPeriod, upiSpent, overBudget, monthlyBudget, expense, income, currency, periodScope, selectedYear]);
 
   const handleBellClick = () => {
     if (!notificationsEnabled) {
@@ -232,7 +256,7 @@ export default function Home() {
       );
     } else if (overIncome) {
       toast.warning(
-        `Expenses exceed income by ${formatCurrency(expense - income, currency)} this month`,
+        `Expenses exceed income by ${formatCurrency(expense - income, currency)}`,
       );
     } else if (pendingDrafts.length > 0) {
       toast.info(
@@ -271,10 +295,10 @@ export default function Home() {
           )}
         </AnimatePresence>
 
-        {/* Header */}
-        <header className="flex items-center justify-between mb-6 pt-3">
-          <Link href="/profile" className="flex items-center gap-3.5 group">
-            <div className="relative">
+        {/* Header Row 1: Avatar & Full Truncated Profile Name + Action Icons (Zero Overlap) */}
+        <header className="flex items-center justify-between gap-2.5 mb-3 pt-2">
+          <Link href="/profile" className="flex items-center gap-3 min-w-0 flex-1 group">
+            <div className="relative shrink-0">
               <UserAvatar
                 name={profile?.name}
                 avatarDataUrl={profile?.avatarDataUrl}
@@ -282,47 +306,100 @@ export default function Home() {
               />
               <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 border-background rounded-full" />
             </div>
-            <div>
-              <p className="text-[11px] text-muted-foreground font-medium leading-tight">{greeting}</p>
-              <h2 className="text-base font-bold font-heading leading-tight">{profile?.name || "User"}</h2>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] text-muted-foreground font-medium leading-tight truncate">
+                {greeting}
+              </p>
+              <h2 className="text-base font-bold font-heading leading-tight truncate">
+                {profile?.name || "User"}
+              </h2>
             </div>
           </Link>
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="Select month"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="bg-card border border-border rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/25 shadow-sm"
-            >
-              {availableMonths.map((m) => (
-                <option key={m} value={m}>
-                  {format(parseMonthKey(m), "MMM yyyy")}
-                </option>
-              ))}
-            </select>
+          <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/profile?tab=sync"
               aria-label="Email UPI Sync"
-              className="relative w-10 h-10 rounded-xl bg-card border border-border flex items-center justify-center text-foreground hover:bg-secondary/70 transition-all active:scale-95 shadow-sm"
+              className="relative w-9 h-9 rounded-xl bg-card border border-border flex items-center justify-center text-foreground hover:bg-secondary/70 transition-all active:scale-95 shadow-sm"
             >
               <Mail className="w-4 h-4" />
               {emailVerified && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-card" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-card" />
               )}
             </Link>
             <button
               type="button"
               onClick={handleBellClick}
               aria-label="View alerts"
-              className="relative w-10 h-10 rounded-xl bg-card border border-border flex items-center justify-center text-foreground hover:bg-secondary/70 transition-all active:scale-95 shadow-sm"
+              className="relative w-9 h-9 rounded-xl bg-card border border-border flex items-center justify-center text-foreground hover:bg-secondary/70 transition-all active:scale-95 shadow-sm"
             >
               <Bell className="w-4 h-4" />
               {(showWarning || pendingDrafts.length > 0) && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-card" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-card" />
               )}
             </button>
           </div>
         </header>
+
+        {/* Header Row 2: Period Filter Bar (Month | Year | All) */}
+        <div className="flex items-center justify-between gap-2 mb-5">
+          <div
+            role="tablist"
+            aria-label="Home time range"
+            className="flex bg-secondary/60 p-1 rounded-xl border border-border/50"
+          >
+            {(["month", "year", "all"] as const).map((scope) => (
+              <button
+                key={scope}
+                role="tab"
+                type="button"
+                aria-selected={periodScope === scope}
+                onClick={() => handleScopeChange(scope)}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-[11px] font-bold capitalize transition-all",
+                  periodScope === scope
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {scope}
+              </button>
+            ))}
+          </div>
+
+          <div className="shrink-0">
+            {periodScope === "month" ? (
+              <select
+                aria-label="Select month"
+                value={selectedMonth}
+                onChange={(e) => handleMonthChange(e.target.value)}
+                className="bg-card border border-border rounded-xl px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/25 shadow-sm"
+              >
+                {availableMonths.map((m) => (
+                  <option key={m} value={m}>
+                    {format(parseMonthKey(m), "MMM yyyy")}
+                  </option>
+                ))}
+              </select>
+            ) : periodScope === "year" ? (
+              <select
+                aria-label="Select year"
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(e.target.value)}
+                className="bg-card border border-border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/25 shadow-sm"
+              >
+                {availableYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="inline-flex items-center px-3 py-1.5 rounded-xl bg-secondary/50 border border-border/50 text-xs font-semibold text-foreground">
+                {periodMeta.shortBadge}
+              </span>
+            )}
+          </div>
+        </div>
 
         {/* Balance Card — Tactile Obsidian/Themed Fintech Surface */}
         <motion.div
@@ -343,7 +420,7 @@ export default function Home() {
               {formatCurrency(totalBalance, currency, { showDecimals: true })}
             </h1>
 
-            {monthlyBudget && (
+            {periodScope === "month" && monthlyBudget && (
               <div className="mb-5">
                 <div className="flex justify-between text-[11px] font-medium text-slate-300 mb-1.5">
                   <span>Monthly Budget</span>
@@ -411,12 +488,12 @@ export default function Home() {
                 {!isNative && !emailVerified
                   ? "Test Live Sync & UPI"
                   : emailVerified && upiAutoEnabled
-                    ? "Auto-Save · Live SMS/UPI + Gmail"
+                    ? "Auto-Sync 12h · Live + Gmail"
                     : emailVerified
-                      ? "Gmail SSO · Tap to sync"
+                      ? "Auto-Sync 12h · Gmail SSO"
                       : upiAutoEnabled
-                        ? "Live alerts · Link Gmail for ≤ ₹500"
-                        : "Set up live SMS/UPI & Gmail SSO"}
+                        ? "Live alerts · Link Gmail"
+                        : "Set up UPI & Gmail SSO"}
               </p>
             </div>
           </div>
@@ -498,7 +575,7 @@ export default function Home() {
         </div>
 
         {/* Search & Filter Bar */}
-        {monthTransactions.length > 0 && (
+        {periodTransactions.length > 0 && (
           <div className="space-y-3 mb-5">
             <div className="relative">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/60 pointer-events-none" />
@@ -543,25 +620,25 @@ export default function Home() {
         {/* Transaction List with AnimatePresence */}
         <div className="space-y-0">
           <AnimatePresence mode="popLayout">
-            {monthTransactions.length === 0 ? (
+            {periodTransactions.length === 0 ? (
               <motion.div
-                key="empty-month"
+                key="empty-period"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="flex flex-col items-center justify-center py-8 text-center"
+                className="flex flex-col items-center justify-center py-4 text-center"
               >
-                <div className="w-16 h-16 bg-secondary/50 rounded-full flex items-center justify-center mb-4">
+                <div className="w-16 h-16 bg-secondary/50 rounded-full flex items-center justify-center mb-3">
                   <PlusCircle className="w-8 h-8 text-muted-foreground/40 stroke-[1]" />
                 </div>
                 <p className="text-muted-foreground font-medium text-sm">
-                  No transactions this month.
+                  {periodMeta.emptyText}
                   <br />
                   <span className="text-xs opacity-60">Add some spends to get started.</span>
                 </p>
                 <Link href="/add">
                   <button
                     type="button"
-                    className="mt-5 px-8 py-3 bg-primary text-primary-foreground rounded-xl font-bold shadow-lg shadow-primary/20 active:scale-95 transition-all"
+                    className="mt-3 px-8 py-3 bg-primary text-primary-foreground rounded-xl font-bold shadow-lg shadow-primary/20 active:scale-95 transition-all"
                   >
                     Add Transaction
                   </button>

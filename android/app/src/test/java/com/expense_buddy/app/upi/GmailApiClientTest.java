@@ -126,4 +126,42 @@ public class GmailApiClientTest {
         assertTrue(extracted.contains("Rs.100.00 has been debited"));
         assertTrue(extracted.contains("CHAI POINT"));
     }
+
+    @Test
+    public void tracksVerifiedBankCountAndAppliesClockSkewGraceWindow() throws Exception {
+        GmailApiClient.FetchResult explicit = new GmailApiClient.FetchResult(
+                true, 200, 9, 3, 1, java.util.Collections.emptyList(), null);
+        assertEquals(9, explicit.scannedInRange);
+        assertEquals(3, explicit.verifiedBankCount);
+        assertEquals(1, explicit.matchedAlerts);
+
+        GmailApiClient.FetchResult legacy = new GmailApiClient.FetchResult(
+                true, 200, 5, 2, java.util.Collections.emptyList(), null);
+        assertEquals(2, legacy.verifiedBankCount);
+
+        long endMs = 1_700_000_000_000L;
+        long slightlyAheadTs = endMs + 120_000L; // +2 min within 5 min clock-skew grace
+        JSONObject idfcMsg = new JSONObject()
+                .put("id", "msg_skew_1")
+                .put("internalDate", String.valueOf(slightlyAheadTs))
+                .put("payload", new JSONObject()
+                        .put("mimeType", "text/plain")
+                        .put("headers", new JSONArray()
+                                .put(new JSONObject().put("name", "From").put("value", "IDFC FIRST Bank <alerts@idfcfirstbank.com>"))
+                                .put(new JSONObject().put("name", "Subject").put("value", "Transaction Alert")))
+                        .put("body", new JSONObject().put("data", b64Url(
+                                "Your A/c XX7195 debited by Rs. 199.00. Beneficiary: SWIGGY. IDFC FIRST Bank will never ask for OTP or MPIN."))));
+
+        UpiNotificationParser.ParsedUpiNotification parsed =
+                GmailApiClient.parseFullMessageJson(idfcMsg.toString(), endMs - 86_400_000L, endMs);
+        assertNotNull(parsed);
+        assertEquals(199.0, parsed.amount, 0.001);
+        assertEquals("SWIGGY", parsed.merchant);
+        assertEquals("IDFC FIRST Bank Email", parsed.upiAppLabel);
+
+        long wayAheadTs = endMs + 600_000L; // +10 min outside grace window
+        JSONObject farFutureMsg = new JSONObject(idfcMsg.toString())
+                .put("internalDate", String.valueOf(wayAheadTs));
+        assertNull(GmailApiClient.parseFullMessageJson(farFutureMsg.toString(), endMs - 86_400_000L, endMs));
+    }
 }

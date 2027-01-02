@@ -654,4 +654,51 @@ describe("UPI & Bank Alert Notification Parser", () => {
       null,
     );
   });
+
+  it("parses bank alert emails containing OTP/security disclaimer footers, extracts HTML-table payees, and still rejects real OTP emails", () => {
+    const withDisclaimer = parseUpiNotificationText({
+      packageName: "com.google.android.gm",
+      title: "IDFC FIRST Bank",
+      text: "Dear Customer, your A/c XX7195 is debited by Rs. 150.00 on 02/01/27 to SWIGGY. Ref 676233869136. Important Security Tip: IDFC FIRST Bank will never ask for OTP/CVV/MPIN, do not share. Apply now for pre-approved loan. Team IDFC FIRST Bank",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(withDisclaimer);
+    assert.equal(withDisclaimer.amount, 150);
+    assert.equal(withDisclaimer.type, "expense");
+    assert.equal(withDisclaimer.merchant, "SWIGGY");
+    assert.equal(withDisclaimer.upiAppLabel, "IDFC FIRST Bank Email");
+    assert.equal(withDisclaimer.sourceKind, "bank_email");
+
+    const htmlTableBeneficiary = parseUpiNotificationText({
+      packageName: "com.google.android.gm",
+      title: "IDFC FIRST Bank Transaction Alert",
+      text: "Transaction Alert Amount: Rs. 250.00 Account: XX7195 Debited Beneficiary: VEN-KATARAMANAN P UTR: 676233869199 Important Security Notice: IDFC FIRST Bank will never ask for OTP or MPIN.",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(htmlTableBeneficiary);
+    assert.equal(htmlTableBeneficiary.amount, 250);
+    assert.equal(htmlTableBeneficiary.merchant, "VEN-KATARAMANAN P");
+    assert.notEqual(htmlTableBeneficiary.merchant, "Bank Payment");
+    assert.equal(htmlTableBeneficiary.upiAppLabel, "IDFC FIRST Bank Email");
+
+    const htmlTableMerchant = parseUpiNotificationText({
+      packageName: "com.google.android.gm",
+      title: "IDFC FIRST Bank Transaction Alert",
+      text: "Your account XX7195 is debited. Amount: Rs. 320.00 Merchant: SWIGGY Txn Ref: 676233869200. Regards, Team IDFC FIRST Bank",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(htmlTableMerchant);
+    assert.equal(htmlTableMerchant.amount, 320);
+    assert.equal(htmlTableMerchant.merchant, "SWIGGY");
+
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.gm",
+        title: "OTP for UPI transaction",
+        text: "Your OTP for Rs. 500 is 654321. Do not share with anyone.",
+        timestamp: 1_700_000_000_000,
+      }),
+      null,
+    );
+  });
 });
