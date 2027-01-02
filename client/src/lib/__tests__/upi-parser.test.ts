@@ -539,4 +539,46 @@ describe("UPI & Bank Alert Notification Parser", () => {
       null,
     );
   });
+
+  it("parses real IDFC FIRST Bank SMS (AD-IDFCBK-S), TRAI DLT bank-in-body fallback, and rejects non-bank DLT headers", () => {
+    const idfc = parseUpiNotificationText({
+      packageName: "com.google.android.apps.messaging",
+      title: "AD-IDFCBK-S",
+      text: "Your A/c XX7195 debited by Rs. 100.00 on 02/01/27; VEN-KATARAMANAN P credited. RRN 676233869135. Available balance Rs. 68,171.66. Team IDFC FIRST Bank",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(idfc);
+    assert.equal(idfc.amount, 100);
+    assert.equal(idfc.type, "expense");
+    assert.equal(idfc.merchant, "VEN-KATARAMANAN P");
+    assert.equal(idfc.partyType, "person");
+    assert.equal(idfc.upiAppLabel, "IDFC FIRST Bank SMS");
+    assert.equal(idfc.sourceKind, "bank_sms_alert");
+    assert.equal(
+      suggestCategoryForUpi(idfc.merchant, idfc.type, idfc.partyType).category,
+      "Transfers & P2P",
+    );
+
+    const dltFallback = parseUpiNotificationText({
+      packageName: "com.google.android.apps.messaging",
+      title: "AX-NEWBNK-S",
+      text: "Your A/c XX4321 debited by Rs. 250.00 on 02/01/27; CHAI POINT credited. RRN 123456789012. Team Bank of Maharashtra",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(dltFallback);
+    assert.equal(dltFallback.amount, 250);
+    assert.equal(dltFallback.type, "expense");
+    assert.equal(dltFallback.merchant, "CHAI POINT");
+    assert.equal(dltFallback.upiAppLabel, "Bank of Maharashtra SMS");
+    assert.equal(dltFallback.sourceKind, "bank_sms_alert");
+
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.apps.messaging",
+        title: "AD-ZOMATO-S",
+        text: "Rs.500.00 debited from your wallet on 02/01/27. Ref 123456789012.",
+      }),
+      null,
+    );
+  });
 });

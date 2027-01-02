@@ -262,6 +262,7 @@ export async function connectGmailWithSso(): Promise<{
   totalMessages?: number;
   error?: string;
   errorCode?: string;
+  signingSha1?: string;
   status?: EmailSyncStatus;
 }> {
   if (!Capacitor.isNativePlatform()) {

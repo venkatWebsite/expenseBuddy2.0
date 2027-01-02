@@ -124,8 +124,18 @@ public class UpiNotificationListenerService extends NotificationListenerService 
     private static int processStatusBarNotification(Context context, StatusBarNotification sbn) {
         if (context == null || sbn == null) return 0;
 
-        // Dual gate: must be explicitly enabled inside Expense Buddy settings
-        if (!UpiStore.isEnabled(context)) return 0;
+        String packageName = sbn.getPackageName();
+        UpiAppRegistry.UpiAppInfo appInfo = UpiAppRegistry.getAnyByPackage(packageName);
+        if (appInfo == null) return 0;
+
+        long now = System.currentTimeMillis();
+        String displayLabel = resolveDisplayLabel(packageName, appInfo);
+
+        // Dual gate: must be explicitly enabled inside Expense Buddy settings (reads zero notification text)
+        if (!UpiStore.isEnabled(context)) {
+            UpiStore.recordLastDiag(context, "master_off", displayLabel, now);
+            return 0;
+        }
 
         Notification notification = sbn.getNotification();
         if (notification == null) return 0;
@@ -137,12 +147,6 @@ public class UpiNotificationListenerService extends NotificationListenerService 
             return 0;
         }
 
-        String packageName = sbn.getPackageName();
-        UpiAppRegistry.UpiAppInfo appInfo = UpiAppRegistry.getAnyByPackage(packageName);
-        if (appInfo == null) return 0;
-
-        long now = System.currentTimeMillis();
-        String displayLabel = resolveDisplayLabel(packageName, appInfo);
         if (!UpiStore.isPackageAllowed(context, packageName)) {
             UpiStore.recordLastDiag(context, "source_disabled", displayLabel, now);
             return 0;
@@ -151,11 +155,12 @@ public class UpiNotificationListenerService extends NotificationListenerService 
         UpiStore.recordLastSeenAllowed(context, displayLabel, now);
 
         long postTime = sbn.getPostTime() > 0 ? sbn.getPostTime() : now;
+        String[] lastDiagHolder = new String[] { "no_match" };
         List<UpiNotificationParser.ParsedUpiNotification> parsedList =
-                extractAndParse(packageName, notification, postTime);
+                extractAndParse(packageName, notification, postTime, lastDiagHolder);
 
         if (parsedList.isEmpty()) {
-            UpiStore.recordLastDiag(context, "no_match", displayLabel, now);
+            UpiStore.recordLastDiag(context, lastDiagHolder[0], displayLabel, now);
             return 0;
         }
 
@@ -187,7 +192,7 @@ public class UpiNotificationListenerService extends NotificationListenerService 
     }
 
     private static List<UpiNotificationParser.ParsedUpiNotification> extractAndParse(
-            String packageName, Notification notification, long postTime) {
+            String packageName, Notification notification, long postTime, String[] lastDiagHolder) {
         List<UpiNotificationParser.ParsedUpiNotification> results = new ArrayList<>();
         Bundle extras = notification.extras;
         if (extras == null) return results;
@@ -225,10 +230,15 @@ public class UpiNotificationListenerService extends NotificationListenerService 
                     long msgTime = msg.getLong("time", postTime);
                     if (msgTime <= 0L) msgTime = postTime;
 
-                    UpiNotificationParser.ParsedUpiNotification parsedMsg =
-                            UpiNotificationParser.parse(packageName, sender, msgText, msgTime);
-                    if (parsedMsg != null) {
-                        results.add(parsedMsg);
+                    UpiNotificationParser.ParseDiagnostic diag =
+                            UpiNotificationParser.parseWithDiagnostic(packageName, sender, msgText, msgTime);
+                    if (diag.parsed == null && !title.isEmpty() && !title.equalsIgnoreCase(sender)) {
+                        diag = UpiNotificationParser.parseWithDiagnostic(packageName, title, msgText, msgTime);
+                    }
+                    if (diag.parsed != null) {
+                        results.add(diag.parsed);
+                    } else if (lastDiagHolder != null && diag.diagCode != null) {
+                        lastDiagHolder[0] = diag.diagCode;
                     }
                 }
                 if (!results.isEmpty()) {
@@ -245,11 +255,14 @@ public class UpiNotificationListenerService extends NotificationListenerService 
         String body = combineDistinct(combineDistinct(text, bigText), subText);
 
         // Parse strictly in memory; raw title/body are immediately discarded and never logged
-        UpiNotificationParser.ParsedUpiNotification primary =
-                UpiNotificationParser.parse(packageName, title, body, postTime);
-        if (primary != null) {
-            results.add(primary);
+        UpiNotificationParser.ParseDiagnostic primary =
+                UpiNotificationParser.parseWithDiagnostic(packageName, title, body, postTime);
+        if (primary.parsed != null) {
+            results.add(primary.parsed);
             return results;
+        }
+        if (lastDiagHolder != null && primary.diagCode != null) {
+            lastDiagHolder[0] = primary.diagCode;
         }
 
         // InboxStyle fallback (e.g. stacked Gmail notifications): parse each line individually
@@ -258,10 +271,12 @@ public class UpiNotificationListenerService extends NotificationListenerService 
             for (int i = lines.length - 1; i >= 0; i--) {
                 String line = charSeqToString(lines[i]);
                 if (line.isEmpty()) continue;
-                UpiNotificationParser.ParsedUpiNotification parsedLine =
-                        UpiNotificationParser.parse(packageName, title, line, postTime);
-                if (parsedLine != null) {
-                    results.add(parsedLine);
+                UpiNotificationParser.ParseDiagnostic lineDiag =
+                        UpiNotificationParser.parseWithDiagnostic(packageName, title, line, postTime);
+                if (lineDiag.parsed != null) {
+                    results.add(lineDiag.parsed);
+                } else if (lastDiagHolder != null && lineDiag.diagCode != null) {
+                    lastDiagHolder[0] = lineDiag.diagCode;
                 }
             }
         }

@@ -51,6 +51,12 @@ const DIAG_STATUS_LABELS: Record<string, string> = {
   income_skipped: "Income skipped (Expenses Only)",
   no_match: "Ignored (not a payment alert)",
   source_disabled: "Source toggle is off",
+  master_off: "UPI Auto-Tracking toggle is OFF",
+  sender_unverified: "Sender ID not a verified bank",
+  otp_or_promo: "Blocked (OTP / promo / failed alert)",
+  no_bank_context: "Missing bank transaction context",
+  no_amount: "No payment amount found",
+  no_verb: "No debit/credit action found",
 };
 
 interface SimulatorSample {
@@ -62,6 +68,12 @@ interface SimulatorSample {
 }
 
 const SIMULATOR_SAMPLES: SimulatorSample[] = [
+  {
+    label: "₹100 IDFC SMS",
+    appId: "bank_sms_alert",
+    senderTitle: "AD-IDFCBK-S",
+    text: "Your A/c XX7195 debited by Rs. 100.00 on 02/01/27; VEN-KATARAMANAN P credited. RRN 676233869135. Available balance Rs. 68,171.66. Team IDFC FIRST Bank",
+  },
   {
     label: "₹500 SBI SMS (no ₹)",
     appId: "bank_sms_alert",
@@ -582,7 +594,7 @@ export default function UpiSettingsCard() {
           <div className="rounded-2xl bg-secondary/45 border border-border/60 px-3.5 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground min-w-0">
               <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
-              <span className="truncate">No SMS · No OTPs · No Cloud Upload</span>
+              <span className="truncate">Zero READ_SMS · No OTPs · On-Device</span>
             </div>
             {isNative && (
               <button
@@ -614,10 +626,23 @@ export default function UpiSettingsCard() {
           {/* Android Live Listener Health */}
           {isNative && (
             <div className="rounded-2xl bg-secondary/35 border border-border/60 p-3 space-y-2">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                <Activity className="w-3 h-3 text-primary" />
-                Live Listener Health
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <Activity className="w-3 h-3 text-primary" />
+                  Live Listener Health
+                </div>
+                {nativeStatus?.appVersionName ? (
+                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-background/70 border border-border/60 text-muted-foreground">
+                    v{nativeStatus.appVersionName}
+                    {nativeStatus.appVersionCode ? ` (${nativeStatus.appVersionCode})` : ""}
+                  </span>
+                ) : null}
               </div>
+              {nativeStatus?.permissionGranted && !settings.enabled && (
+                <div className="rounded-xl bg-amber-500/12 border border-amber-500/30 px-2.5 py-2 text-[10.5px] font-semibold text-amber-800 dark:text-amber-200 leading-snug">
+                  Notification Access is granted, but UPI Auto-Tracking above is OFF.
+                </div>
+              )}
               <div className="space-y-1.5 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">Notification Access</span>

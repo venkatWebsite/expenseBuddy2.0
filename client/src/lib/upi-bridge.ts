@@ -56,6 +56,9 @@ export interface NativeUpiStatus {
   lastDiagStatus?: string;
   lastDiagSource?: string;
   lastDiagAt?: number;
+  signingSha1?: string;
+  appVersionName?: string;
+  appVersionCode?: number;
   enabledPackages: string[];
   installedEmailApps: string[];
   installedBankApps: string[];
@@ -110,6 +113,7 @@ interface UpiTrackerNativePlugin {
     totalMessages?: number;
     error?: string;
     errorCode?: string;
+    signingSha1?: string;
     status?: NativeEmailLinkStatus;
   }>;
   getEmailLinkStatus(): Promise<NativeEmailLinkStatus>;

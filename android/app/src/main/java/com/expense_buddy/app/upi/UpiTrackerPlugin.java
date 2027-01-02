@@ -5,7 +5,10 @@ import android.accounts.AccountManager;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -33,6 +36,7 @@ import com.google.android.gms.common.api.CommonStatusCodes;
 import com.google.android.gms.common.api.Scope;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
+import java.security.MessageDigest;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -60,6 +64,7 @@ public class UpiTrackerPlugin extends Plugin {
     private long pendingFromStartMs;
     private long pendingToEndMs;
     private boolean pendingIsRetry;
+    private long pendingResolutionLaunchAtMs;
 
     @Override
     public void load() {
@@ -218,6 +223,66 @@ public class UpiTrackerPlugin extends Plugin {
         }
     }
 
+    @SuppressWarnings("deprecation")
+    private String getSigningSha1(Context context) {
+        if (context == null) return "";
+        try {
+            PackageManager pm = context.getPackageManager();
+            String pkg = context.getPackageName();
+            Signature[] signatures = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageInfo info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+                SigningInfo signingInfo = info != null ? info.signingInfo : null;
+                if (signingInfo != null) {
+                    signatures = signingInfo.hasMultipleSigners()
+                            ? signingInfo.getApkContentsSigners()
+                            : signingInfo.getSigningCertificateHistory();
+                }
+            } else {
+                PackageInfo info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES);
+                if (info != null) {
+                    signatures = info.signatures;
+                }
+            }
+            if (signatures == null || signatures.length == 0 || signatures[0] == null) {
+                return "";
+            }
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            byte[] digest = md.digest(signatures[0].toByteArray());
+            StringBuilder sb = new StringBuilder(digest.length * 3);
+            for (int i = 0; i < digest.length; i++) {
+                if (i > 0) sb.append(':');
+                sb.append(String.format(Locale.US, "%02X", digest[i] & 0xff));
+            }
+            return sb.toString();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private String getAppVersionName(Context context) {
+        try {
+            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            return info != null && info.versionName != null ? info.versionName : "";
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private long getAppVersionCode(Context context) {
+        try {
+            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            if (info == null) return 0L;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return info.getLongVersionCode();
+            }
+            return info.versionCode;
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
     private JSObject buildStatusJs(Context context) {
         JSObject result = new JSObject();
         result.put("supported", true);
@@ -242,6 +307,12 @@ public class UpiTrackerPlugin extends Plugin {
         if (lastDiagSource != null && !lastDiagSource.isEmpty()) result.put("lastDiagSource", lastDiagSource);
         long lastDiagAt = UpiStore.getLastDiagAt(context);
         if (lastDiagAt > 0L) result.put("lastDiagAt", lastDiagAt);
+        String sha1 = getSigningSha1(context);
+        if (!sha1.isEmpty()) result.put("signingSha1", sha1);
+        String verName = getAppVersionName(context);
+        if (!verName.isEmpty()) result.put("appVersionName", verName);
+        long verCode = getAppVersionCode(context);
+        if (verCode > 0L) result.put("appVersionCode", verCode);
 
         JSArray packages = new JSArray();
         for (String pkg : UpiStore.getEnabledPackages(context)) {
@@ -443,44 +514,8 @@ public class UpiTrackerPlugin extends Plugin {
 
     @PluginMethod
     public void connectGmailSso(PluginCall call) {
-        try {
-            Intent intent = AccountManager.newChooseAccountIntent(
-                    null,
-                    null,
-                    new String[] { "com.google" },
-                    null,
-                    null,
-                    null,
-                    null);
-            startActivityForResult(call, intent, "handleGmailAccountChosen");
-        } catch (Exception e) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            res.put("cancelled", false);
-            res.put("error", "Could not open Google account picker on this device.");
-            call.resolve(res);
-        }
-    }
-
-    @ActivityCallback
-    private void handleGmailAccountChosen(PluginCall call, ActivityResult result) {
-        if (call == null) return;
-        if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
-            JSObject cancelled = new JSObject();
-            cancelled.put("ok", false);
-            cancelled.put("cancelled", true);
-            call.resolve(cancelled);
-            return;
-        }
-        String email = result.getData().getStringExtra(AccountManager.KEY_ACCOUNT_NAME);
-        if (email == null || email.trim().isEmpty()) {
-            JSObject cancelled = new JSObject();
-            cancelled.put("ok", false);
-            cancelled.put("cancelled", true);
-            call.resolve(cancelled);
-            return;
-        }
-        startGmailAuthorization(call, "connect", email.trim(), 0L, 0L, false);
+        // Call AuthorizationClient directly so Play Services handles account selection + consent in one step
+        startGmailAuthorization(call, "connect", null, 0L, 0L, false);
     }
 
     private void startGmailAuthorization(
@@ -494,6 +529,7 @@ public class UpiTrackerPlugin extends Plugin {
         if (activity == null) {
             JSObject err = new JSObject();
             err.put("ok", false);
+            err.put("cancelled", false);
             err.put("error", "App activity is not ready. Please try again.");
             call.resolve(err);
             return;
@@ -513,6 +549,7 @@ public class UpiTrackerPlugin extends Plugin {
                         if (gmailAuthLauncher == null) {
                             JSObject err = new JSObject();
                             err.put("ok", false);
+                            err.put("cancelled", false);
                             err.put("error", "Google authorization launcher is unavailable.");
                             call.resolve(err);
                             return;
@@ -526,17 +563,24 @@ public class UpiTrackerPlugin extends Plugin {
                             pendingFromStartMs = fromMs;
                             pendingToEndMs = toMs;
                             pendingIsRetry = isRetry;
+                            pendingResolutionLaunchAtMs = System.currentTimeMillis();
                         }
                         if (staleCall != null && staleCall != call) {
                             JSObject cancelled = new JSObject();
                             cancelled.put("ok", false);
                             cancelled.put("cancelled", true);
+                            cancelled.put("error", "Superseded by a newer Google authorization request.");
                             staleCall.resolve(cancelled);
                         }
                         final IntentSenderRequest senderReq = new IntentSenderRequest.Builder(
                                 authResult.getPendingIntent().getIntentSender()).build();
                         activity.runOnUiThread(() -> {
                             try {
+                                synchronized (pendingLock) {
+                                    if (pendingGmailCall == call) {
+                                        pendingResolutionLaunchAtMs = System.currentTimeMillis();
+                                    }
+                                }
                                 gmailAuthLauncher.launch(senderReq);
                             } catch (Exception e) {
                                 synchronized (pendingLock) {
@@ -544,6 +588,7 @@ public class UpiTrackerPlugin extends Plugin {
                                 }
                                 JSObject err = new JSObject();
                                 err.put("ok", false);
+                                err.put("cancelled", false);
                                 err.put("error", "Could not launch Google permission prompt.");
                                 call.resolve(err);
                             }
@@ -553,6 +598,7 @@ public class UpiTrackerPlugin extends Plugin {
                         if (token == null || token.isEmpty()) {
                             JSObject err = new JSObject();
                             err.put("ok", false);
+                            err.put("cancelled", false);
                             err.put("error", "Google did not return a read-only access token.");
                             call.resolve(err);
                             return;
@@ -571,6 +617,7 @@ public class UpiTrackerPlugin extends Plugin {
         final long fromMs;
         final long toMs;
         final boolean isRetry;
+        final long launchAtMs;
         synchronized (pendingLock) {
             call = pendingGmailCall;
             action = pendingGmailAction;
@@ -578,60 +625,89 @@ public class UpiTrackerPlugin extends Plugin {
             fromMs = pendingFromStartMs;
             toMs = pendingToEndMs;
             isRetry = pendingIsRetry;
+            launchAtMs = pendingResolutionLaunchAtMs;
             pendingGmailCall = null;
             pendingGmailAction = null;
             pendingGmailEmail = null;
+            pendingResolutionLaunchAtMs = 0L;
         }
         if (call == null) return;
-
-        if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
-            JSObject cancelled = new JSObject();
-            cancelled.put("ok", false);
-            cancelled.put("cancelled", true);
-            call.resolve(cancelled);
-            return;
-        }
 
         Activity activity = getActivity();
         if (activity == null) {
             JSObject err = new JSObject();
             err.put("ok", false);
+            err.put("cancelled", false);
             err.put("error", "App activity closed during authorization.");
             call.resolve(err);
             return;
         }
 
-        try {
-            AuthorizationResult authResult = Identity.getAuthorizationClient(activity)
-                    .getAuthorizationResultFromIntent(result.getData());
-            final String token = authResult.getAccessToken();
-            if (token == null || token.isEmpty()) {
-                JSObject err = new JSObject();
-                err.put("ok", false);
-                err.put("error", "Google authorization did not return an access token.");
-                call.resolve(err);
+        // Always inspect result data even if resultCode != RESULT_OK so Play Services ApiException codes aren't hidden
+        if (result != null && result.getData() != null) {
+            try {
+                AuthorizationResult authResult = Identity.getAuthorizationClient(activity)
+                        .getAuthorizationResultFromIntent(result.getData());
+                if (result.getResultCode() == Activity.RESULT_OK) {
+                    final String token = authResult.getAccessToken();
+                    if (token == null || token.isEmpty()) {
+                        JSObject err = new JSObject();
+                        err.put("ok", false);
+                        err.put("cancelled", false);
+                        err.put("error", "Google authorization did not return an access token.");
+                        call.resolve(err);
+                        return;
+                    }
+                    IO_EXECUTOR.execute(() ->
+                            executeGmailActionWithToken(call, action, email, token, fromMs, toMs, isRetry));
+                    return;
+                }
+            } catch (ApiException e) {
+                resolveGmailAuthError(call, e);
                 return;
+            } catch (Exception ignored) {
+                // Fall through to elapsed-time check below
             }
-            IO_EXECUTOR.execute(() ->
-                    executeGmailActionWithToken(call, action, email, token, fromMs, toMs, isRetry));
-        } catch (ApiException e) {
-            resolveGmailAuthError(call, e);
         }
+
+        long elapsedMs = launchAtMs > 0L ? (System.currentTimeMillis() - launchAtMs) : 9999L;
+        if (elapsedMs < 1800L) {
+            String sha1 = getSigningSha1(getContext());
+            JSObject err = new JSObject();
+            err.put("ok", false);
+            err.put("cancelled", false);
+            err.put("errorCode", "oauth_not_configured");
+            if (!sha1.isEmpty()) err.put("signingSha1", sha1);
+            err.put("error", "Google closed Gmail authorization immediately (OAuth client / SHA-1 or Gmail API test user is not configured in Google Cloud Console for this build).");
+            call.resolve(err);
+            return;
+        }
+
+        JSObject cancelled = new JSObject();
+        cancelled.put("ok", false);
+        cancelled.put("cancelled", true);
+        cancelled.put("error", "Google Gmail authorization was cancelled.");
+        call.resolve(cancelled);
     }
 
     private void resolveGmailAuthError(PluginCall call, Exception e) {
         JSObject out = new JSObject();
         out.put("ok", false);
+        out.put("cancelled", false);
+        String sha1 = getSigningSha1(getContext());
         if (e instanceof ApiException) {
             int code = ((ApiException) e).getStatusCode();
-            if (code == CommonStatusCodes.CANCELED) {
-                out.put("cancelled", true);
-                call.resolve(out);
-                return;
-            }
-            if (code == CommonStatusCodes.DEVELOPER_ERROR) {
+            String msg = e.getMessage() == null ? "" : e.getMessage();
+            String lowerMsg = msg.toLowerCase(Locale.US);
+            if (code == CommonStatusCodes.DEVELOPER_ERROR
+                    || code == CommonStatusCodes.CANCELED
+                    || lowerMsg.contains("unregistered")
+                    || lowerMsg.contains("reauth")
+                    || lowerMsg.contains("not authorized")
+                    || lowerMsg.contains("developer")) {
                 out.put("errorCode", "oauth_not_configured");
-                out.put("error", "Google Gmail SSO is not configured for this app signature yet. Create an Android OAuth client for com.expense_buddy.app with your Play App Signing SHA-1 and enable the Gmail API in Google Cloud Console.");
+                if (!sha1.isEmpty()) out.put("signingSha1", sha1);
+                out.put("error", "Google Gmail SSO is not authorized for this build (code " + code + "). Add an Android OAuth client for com.expense_buddy.app with the SHA-1 below, enable Gmail API, and add your Gmail as a Test user in Google Cloud Console.");
                 call.resolve(out);
                 return;
             }
@@ -639,7 +715,8 @@ public class UpiTrackerPlugin extends Plugin {
             call.resolve(out);
             return;
         }
-        out.put("error", "Could not complete Google Gmail authorization.");
+        String safeMsg = e != null && e.getMessage() != null ? e.getMessage() : "unknown error";
+        out.put("error", "Could not complete Google Gmail authorization: " + safeMsg);
         call.resolve(out);
     }
 

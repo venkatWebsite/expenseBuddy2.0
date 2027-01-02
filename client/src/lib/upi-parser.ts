@@ -179,14 +179,15 @@ const EMAIL_FOOTER_REGEX =
 
 const PHONE_NUMBER_SENDER_REGEX = /^\+?\d[\d\s\-()]{6,}$/;
 const DLT_PROMO_SENDER_REGEX = /^[A-Z0-9]{2}-[A-Z0-9]{4,10}-P$/i;
+const DLT_TRANSACTIONAL_HEADER_REGEX = /^[A-Z0-9]{2}-[A-Z0-9]{3,10}(?:-[STG])?$/i;
 const VERIFIED_BANK_SMS_SENDER_REGEX =
-  /(?:^|\b)(?:[A-Z0-9]{2}-)?(?:HDFCBK|ICICIB|SBIINB|SBIUPI|SBIPSG|CBSSBI|ATMSBI|SBICRD|AXISBK|KOTAKB|IDFCFB|INDUSB|CANBNK|BOBTXN|BOBSMS|PNBSMS|FEDBNK|YESBNK|AUBANK|RBLBNK|UNIONB|INDBNK|BOIIND|CENTBK|UCOBNK|IOBCHN|SIBSMS|KVBANK|KTKBNK|CUBANK|BANDHN|SCBANK|HSBCIN|DBSBNK|AIRBNK|PAYTMB|IPPBMS|ONECARD|AMEXIN|GPAY|PHONPE|PYTM|BHIM|CRED|JUPITR|FIMONY|SLICE|MOBIKW)(?:-[STG])?(?:\b|$)/i;
+  /(?:^|\b)(?:[A-Z0-9]{2}-)?(?:HDFCBK|HDFCBN|HDFCCC|ICICIB|ICICIC|SBIINB|SBIUPI|SBIPSG|CBSSBI|ATMSBI|SBICRD|SBIBNK|SBIYNO|AXISBK|AXISBN|KOTAKB|KMBANK|IDFCFB|IDFCBK|IDFCBN|IDFC|INDUSB|CANBNK|BOBTXN|BOBSMS|BOBCRD|BOBBNK|PNBSMS|PNBBNK|PNBUPI|FEDBNK|YESBNK|YESCRD|AUBANK|AUBNK|RBLBNK|RBLCRD|UNIONB|UBIN|INDBNK|INDNBK|BOIIND|BKOFIN|CENTBK|UCOBNK|IOBCHN|SIBSMS|SIBBNK|KVBANK|KVBSMS|KTKBNK|KBLBNK|CUBANK|CUBSMS|BANDHN|BNDHNB|SCBANK|SCBIND|HSBCIN|HSBCBK|DBSBNK|DIGIBK|AIRBNK|APBANK|PAYTMB|PYTMBK|IPPBMS|MAHABK|BOMBNK|JIOBNK|DCBBK|TMBBNK|CSBBNK|JKBNK|PSBBNK|EQUITB|UJJIVN|ONECARD|AMEXIN|GPAY|PHONPE|PYTM|BHIM|CRED|JUPITR|FIMONY|SLICE|MOBIKW)(?:-[STG])?(?:\b|$)/i;
 
 const VERIFIED_BANK_ALERT_REGEX =
-  /(?:\.bank\.in\b|hdfc\s*bank|hdfcbank|hdfc\.bank\.in|instaalerts?|icici\s*bank|icicibank|state\s*bank\s*of\s*india|\bsbi\b|sbi\.co\.in|axis\s*bank|axisbank|kotak(?:\s*mahindra)?\s*bank|kotak\s*811|kotak\.com|idfc\s*first|idfcfirstbank|indusind|canara\s*bank|canarabank|bank\s*of\s*baroda|bob\s*world|bankofbaroda|punjab\s*national\s*bank|\bpnb\b|pnbindia|federal\s*bank|federalbank|yes\s*bank|yesbank|au\s*(?:small\s*finance\s*)?bank|aubank|rbl\s*bank|rblbank|union\s*bank|indian\s*bank|bank\s*of\s*india|central\s*bank|uco\s*bank|indian\s*overseas|\biob\b|south\s*indian\s*bank|karur\s*vysya|karnataka\s*bank|city\s*union\s*bank|bandhan\s*bank|standard\s*chartered|hsbc|dbs\s*bank|airtel\s*payments\s*bank|paytm\s*payments\s*bank|india\s*post\s*payments\s*bank|sbi\s*card|onecard|american\s*express|amex|google\s*pay|\bgpay\b|googlepay-noreply|payments-noreply@google\.com|phonepe\.com|\bphonepe\b|paytm\.com|\bpaytm\b|amazon\s*pay|amazonpay\.in|cred\.club|\bcred\b|npci\.org\.in|\bbhim\b|jupiter\.money|epifi\.com|fi\s*money|sliceit\.com|mobikwik\.com|navi\.com)/i;
+  /(?:\.bank\.in\b|hdfc\s*bank|hdfcbank|hdfc\.bank\.in|instaalerts?|icici\s*bank|icicibank|state\s*bank\s*of\s*india|\bsbi\b|sbi\.co\.in|axis\s*bank|axisbank|kotak(?:\s*mahindra)?\s*bank|kotak\s*811|kotak\.com|idfc\s*first|idfcfirstbank|idfcbk|idfcbn|indusind|canara\s*bank|canarabank|bank\s*of\s*baroda|bob\s*world|bankofbaroda|punjab\s*national\s*bank|\bpnb\b|pnbindia|federal\s*bank|federalbank|yes\s*bank|yesbank|au\s*(?:small\s*finance\s*)?bank|aubank|rbl\s*bank|rblbank|union\s*bank|indian\s*bank|bank\s*of\s*india|bank\s*of\s*maharashtra|mahabk|jio\s*payments\s*bank|equitas|ujjivan|dcb\s*bank|tamilnad\s*mercantile|csb\s*bank|central\s*bank|uco\s*bank|indian\s*overseas|\biob\b|south\s*indian\s*bank|karur\s*vysya|karnataka\s*bank|city\s*union\s*bank|bandhan\s*bank|standard\s*chartered|hsbc|dbs\s*bank|airtel\s*payments\s*bank|paytm\s*payments\s*bank|india\s*post\s*payments\s*bank|sbi\s*card|onecard|american\s*express|amex|google\s*pay|\bgpay\b|googlepay-noreply|payments-noreply@google\.com|phonepe\.com|\bphonepe\b|paytm\.com|\bpaytm\b|amazon\s*pay|amazonpay\.in|cred\.club|\bcred\b|npci\.org\.in|\bbhim\b|jupiter\.money|epifi\.com|fi\s*money|sliceit\.com|mobikwik\.com|navi\.com)/i;
 
 const BANK_TXN_CONTEXT_REGEX =
-  /(?:\b(?:a\/c|acct|account|vpa|upi\s*(?:ref|txn|transaction|id|payment|transfer)|transaction\s*id|info\s*:|instaalert|transaction\s*alert|trf\s+to|you\s+paid|you\s+sent|paid\s+you|sent\s+you|money\s+sent|money\s+transfer|payment\s+receipt|payment\s+successful|payment\s+completed|imps|neft|rtgs)\b|\bref(?:\s*no\.?)?\s*[:#-]?\s*[a-z0-9]{6,}\b|\bupi\s*[:/]|ending\s*(?:with|in)?\s*[x*\d]+|debited\s*(?:from|by|for|with)|credited\s*(?:to|with|by)|card\s*(?:ending|xx|\*\*|no))/i;
+  /(?:\b(?:a\/c|acct|account|vpa|rrn|upi\s*(?:ref|txn|transaction|id|payment|transfer)|transaction\s*id|info\s*:|instaalert|transaction\s*alert|trf\s+to|you\s+paid|you\s+sent|paid\s+you|sent\s+you|money\s+sent|money\s+transfer|payment\s+receipt|payment\s+successful|payment\s+completed|imps|neft|rtgs)\b|\bref(?:\s*no\.?)?\s*[:#-]?\s*[a-z0-9]{6,}\b|\bupi\s*[:/]|ending\s*(?:with|in)?\s*[x*\d]+|debited\s*(?:from|by|for|with)|credited\s*(?:to|with|by)|card\s*(?:ending|xx|\*\*|no))/i;
 
 const AMAZON_SHIPPING_REGEX =
   /\b(shipped|delivered|out\s*for\s*delivery|arriving|dispatched|order\s*confirmed|package|tracking|expected\s*by)\b/i;
@@ -236,7 +237,7 @@ const EXPENSE_PARTY_REGEXES = [
 const VPA_REGEX = /\b(?:vpa\s+)?[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+/gi;
 const ACCOUNT_REGEX = /\b(?:a\/c|acct|account)\s*(?:no\.?|number)?\s*[:#-]?\s*[x*\d]+\b/gi;
 const MASKED_ACCT_REGEX = /(?:\*{2,}|(?:\bxx+))\d{2,6}\b/gi;
-const UTR_REF_REGEX = /\b(?:utr|ref(?:erence)?(?:\s*no\.?)?|txn\s*id|upi\s*ref)\s*[:#-]?\s*[a-z0-9]+\b/gi;
+const UTR_REF_REGEX = /\b(?:utr|rrn|ref(?:erence)?(?:\s*no\.?)?|txn\s*id|upi\s*ref)\s*[:#-]?\s*[a-z0-9]+\b/gi;
 const LONG_DIGITS_REGEX = /\b\d{10,}\b/g;
 
 const NON_MEANINGFUL_PARTY_REGEX =
@@ -246,38 +247,43 @@ const MERCHANT_HINT_REGEX =
   /\b(pvt|ltd|llp|inc|corp|store|mart|supermarket|grocery|groceries|foods?|restaurant|cafe|coffee|chai|tea|bakery|kitchen|biryani|pizza|burger|hotel|resorts?|pharmacy|medical|chemist|hospital|clinic|diagnostics|labs?|services?|solutions?|technologies|tech|traders|enterprises|motors|fuels?|petrol|diesel|telecom|broadband|electricity|power|gas|water|airlines?|railways?|metro|cabs?|travels?|cinema|cinemas|movies?|theater|theatre|subscription|studios?|swiggy|zomato|blinkit|zepto|instamart|bigbasket|dmart|dominos|kfc|mcdonalds|starbucks|chai\s*point|uber|ola|rapido|irctc|makemytrip|goibibo|redbus|amazon|flipkart|myntra|ajio|nykaa|meesho|croma|reliance|tata|jio|airtel|vodafone|bsnl|bescom|netflix|spotify|hotstar|prime|bookmyshow|apollo|pharmeasy|1mg|medplus|cult\.?fit|cred|bill|recharge)\b/i;
 
 const BANK_NAME_RULES: Array<[RegExp, string]> = [
-  [/hdfc|hdfcbk|instaalert/i, "HDFC Bank"],
-  [/icici|icicib/i, "ICICI Bank"],
+  [/hdfc|hdfcbk|hdfcbn|hdfccc|instaalert/i, "HDFC Bank"],
+  [/icici|icicib|icicic/i, "ICICI Bank"],
   [/state\s*bank\s*of\s*india|\bsbi\s*card|sbicrd/i, "SBI Card"],
-  [/state\s*bank|\bsbi\b|sbiinb|sbiupi|sbipsg|cbssbi|atmsbi/i, "SBI"],
-  [/axis\s*bank|axisbank|axisbk/i, "Axis Bank"],
-  [/kotak|kotakb/i, "Kotak Bank"],
-  [/idfc|idfcfb/i, "IDFC FIRST Bank"],
+  [/state\s*bank|\bsbi\b|sbiinb|sbiupi|sbipsg|cbssbi|atmsbi|sbibnk|sbiyno/i, "SBI"],
+  [/axis\s*bank|axisbank|axisbk|axisbn/i, "Axis Bank"],
+  [/kotak|kotakb|kmbank/i, "Kotak Bank"],
+  [/idfc|idfcfb|idfcbk|idfcbn/i, "IDFC FIRST Bank"],
   [/indusind|indusb/i, "IndusInd Bank"],
   [/canara|canbnk/i, "Canara Bank"],
-  [/baroda|bob\s*world|bobtxn|bobsms/i, "Bank of Baroda"],
-  [/punjab\s*national|\bpnb\b|pnbsms/i, "PNB"],
+  [/baroda|bob\s*world|bobtxn|bobsms|bobcrd|bobbnk/i, "Bank of Baroda"],
+  [/punjab\s*national|\bpnb\b|pnbsms|pnbbnk|pnbupi/i, "PNB"],
   [/federal\s*bank|federalbank|fedbnk/i, "Federal Bank"],
-  [/yes\s*bank|yesbank|yesbnk/i, "YES Bank"],
-  [/au\s*(?:small\s*finance\s*)?bank|aubank/i, "AU Bank"],
-  [/rbl\s*bank|rblbank|rblbnk/i, "RBL Bank"],
-  [/union\s*bank|unionb/i, "Union Bank"],
-  [/indian\s*bank|indbnk/i, "Indian Bank"],
-  [/bank\s*of\s*india|boiind/i, "Bank of India"],
+  [/yes\s*bank|yesbank|yesbnk|yescrd/i, "YES Bank"],
+  [/au\s*(?:small\s*finance\s*)?bank|aubank|aubnk/i, "AU Bank"],
+  [/rbl\s*bank|rblbank|rblbnk|rblcrd/i, "RBL Bank"],
+  [/union\s*bank|unionb|\bubin\b/i, "Union Bank"],
+  [/indian\s*bank|indbnk|indnbk/i, "Indian Bank"],
+  [/bank\s*of\s*india|boiind|bkofin/i, "Bank of India"],
+  [/bank\s*of\s*maharashtra|mahabk|bombnk/i, "Bank of Maharashtra"],
+  [/jio\s*payments\s*bank|jiobnk/i, "Jio Payments Bank"],
+  [/equitas|equitb/i, "Equitas Bank"],
+  [/ujjivan|ujjivn/i, "Ujjivan Bank"],
+  [/dcb\s*bank|dcbbk/i, "DCB Bank"],
   [/central\s*bank|centbk/i, "Central Bank"],
   [/uco\s*bank|ucobnk/i, "UCO Bank"],
   [/indian\s*overseas|\biob\b|iobchn/i, "IOB"],
-  [/bandhan/i, "Bandhan Bank"],
-  [/standard\s*chartered|scbank/i, "Standard Chartered"],
-  [/hsbc|hsbcin/i, "HSBC"],
-  [/dbs\s*bank|dbsbnk/i, "DBS Bank"],
+  [/bandhan|bndhnb/i, "Bandhan Bank"],
+  [/standard\s*chartered|scbank|scbind/i, "Standard Chartered"],
+  [/hsbc|hsbcin|hsbcbk/i, "HSBC"],
+  [/dbs\s*bank|dbsbnk|digibk/i, "DBS Bank"],
   [/onecard/i, "OneCard"],
   [/american\s*express|amex|amexin/i, "Amex"],
-  [/airtel\s*payments\s*bank|airbnk/i, "Airtel Payments Bank"],
+  [/airtel\s*payments\s*bank|airbnk|apbank/i, "Airtel Payments Bank"],
   [/india\s*post\s*payments\s*bank|ippbms/i, "IPPB"],
   [/google\s*pay|\bgpay\b|googlepay|payments-noreply@google\.com/i, "Google Pay"],
   [/phonepe|phonpe/i, "PhonePe"],
-  [/paytm\s*payments\s*bank|paytmb/i, "Paytm Payments Bank"],
+  [/paytm\s*payments\s*bank|paytmb|pytmbk/i, "Paytm Payments Bank"],
   [/paytm|pytm/i, "Paytm"],
   [/amazon\s*pay|amazonpay/i, "Amazon Pay"],
   [/cred\.club|\bcred\b/i, "CRED"],
@@ -572,10 +578,13 @@ export function diagnoseUpiNotificationText(input: {
       if (DLT_PROMO_SENDER_REGEX.test(safeTitle)) {
         return { parsed: null, reason: "Blocked: Promotional DLT (-P) SMS sender" };
       }
-      if (
-        !VERIFIED_BANK_SMS_SENDER_REGEX.test(safeTitle) &&
-        !VERIFIED_BANK_ALERT_REGEX.test(safeTitle)
-      ) {
+      const knownBankSender =
+        VERIFIED_BANK_SMS_SENDER_REGEX.test(safeTitle) ||
+        VERIFIED_BANK_ALERT_REGEX.test(safeTitle);
+      const dltHeaderWithBankBody =
+        DLT_TRANSACTIONAL_HEADER_REGEX.test(safeTitle) &&
+        VERIFIED_BANK_ALERT_REGEX.test(effectiveText);
+      if (!knownBankSender && !dltHeaderWithBankBody) {
         return { parsed: null, reason: "Blocked: Not a verified bank SMS sender ID" };
       }
     } else if (input.packageName) {

@@ -10,12 +10,15 @@ import {
 import {
   AlertTriangle,
   BellRing,
+  Check,
+  Copy,
   Loader2,
   Lock,
   Mail,
   ShieldCheck,
 } from "lucide-react";
 import { connectGmailWithSso, type EmailSyncStatus } from "@/lib/email-sync";
+import { getNativeUpiStatus } from "@/lib/upi-bridge";
 
 interface LinkEmailDialogProps {
   open: boolean;
@@ -60,13 +63,42 @@ export default function LinkEmailDialog({
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [signingSha1, setSigningSha1] = useState<string | null>(null);
+  const [copiedSha1, setCopiedSha1] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setErrorCode(null);
     setIsConnecting(false);
-  }, [open]);
+    setCopiedSha1(false);
+    if (!isNative) {
+      setSigningSha1(null);
+      return;
+    }
+    let active = true;
+    getNativeUpiStatus()
+      .then((status) => {
+        if (active && status.signingSha1) {
+          setSigningSha1(status.signingSha1);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open, isNative]);
+
+  const handleCopySha1 = async () => {
+    if (!signingSha1) return;
+    try {
+      await navigator.clipboard.writeText(signingSha1);
+      setCopiedSha1(true);
+      window.setTimeout(() => setCopiedSha1(false), 2000);
+    } catch {
+      setCopiedSha1(false);
+    }
+  };
 
   const handleGoogleSso = async () => {
     setError(null);
@@ -81,7 +113,16 @@ export default function LinkEmailDialog({
     setIsConnecting(true);
     try {
       const result = await connectGmailWithSso();
-      if (result.cancelled) return;
+      if (result.signingSha1) {
+        setSigningSha1(result.signingSha1);
+      }
+      if (result.cancelled) {
+        setErrorCode(null);
+        setError(
+          "Google authorization was cancelled. Tap Continue with Google to try again.",
+        );
+        return;
+      }
       if (!result.ok || !result.status) {
         setErrorCode(result.errorCode || null);
         setError(
@@ -166,15 +207,59 @@ export default function LinkEmailDialog({
               className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 flex items-start gap-2.5 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed"
             >
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
-              <div className="space-y-1.5">
+              <div className="space-y-2 min-w-0 flex-1">
                 <p className="font-semibold">{error}</p>
                 {errorCode === "oauth_not_configured" && (
-                  <p className="text-[10px] opacity-90">
-                    Setup: Google Cloud Console → APIs &amp; Services → enable{" "}
-                    <strong>Gmail API</strong> → Credentials → create an <strong>Android</strong>{" "}
-                    OAuth client for <code className="font-mono">com.expense_buddy.app</code> with
-                    your Play App Signing SHA-1. Meanwhile, use Bank Email Push Alerts below!
-                  </p>
+                  <div className="space-y-2 text-[10px] opacity-95">
+                    <ol className="list-decimal pl-4 space-y-1">
+                      <li>
+                        Enable <strong>Gmail API</strong> in Google Cloud Console → APIs &amp;
+                        Services → Library.
+                      </li>
+                      <li>
+                        In <strong>Google Auth Platform → Audience / OAuth consent screen</strong>,
+                        add the <code className="font-mono">gmail.readonly</code> scope and add your
+                        Gmail under <strong>Test users</strong>.
+                      </li>
+                      <li>
+                        In <strong>Clients / Credentials → Create OAuth Client ID → Android</strong>,
+                        set package <code className="font-mono">com.expense_buddy.app</code> and
+                        the signing SHA-1 below.
+                      </li>
+                    </ol>
+                    {signingSha1 && (
+                      <div className="rounded-xl bg-background/70 border border-amber-500/25 p-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[9px] uppercase tracking-wider font-bold opacity-75">
+                            App Signing SHA-1
+                          </div>
+                          <code className="font-mono text-[9.5px] break-all select-all">
+                            {signingSha1}
+                          </code>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopySha1}
+                          className="shrink-0 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-100 font-bold text-[10px] flex items-center gap-1 transition-colors"
+                        >
+                          {copiedSha1 ? (
+                            <>
+                              <Check className="w-3 h-3" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              Copy SHA-1
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                    <p className="opacity-85">
+                      Meanwhile, use Bank Email Push Alerts below!
+                    </p>
+                  </div>
                 )}
               </div>
             </div>

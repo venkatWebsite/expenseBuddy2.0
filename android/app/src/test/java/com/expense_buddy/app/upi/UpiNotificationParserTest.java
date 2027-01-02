@@ -391,4 +391,56 @@ public class UpiNotificationParserTest {
         assertNull(UpiNotificationParser.parse(gMsg, "", "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul", 1000L));
         assertNull(UpiNotificationParser.parse("com.whatsapp", "AD-HDFCBK-S", "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul", 1000L));
     }
+
+    @Test
+    public void parsesIdfcBankSmsDltFallbackAndDiagnostics() {
+        String gMsg = "com.google.android.apps.messaging";
+
+        UpiNotificationParser.ParseDiagnostic idfcDiag =
+                UpiNotificationParser.parseWithDiagnostic(
+                        gMsg,
+                        "AD-IDFCBK-S",
+                        "Your A/c XX7195 debited by Rs. 100.00 on 02/01/27; VEN-KATARAMANAN P credited. RRN 676233869135. Available balance Rs. 68,171.66. Team IDFC FIRST Bank",
+                        1_700_000_000_000L);
+        assertEquals("captured", idfcDiag.diagCode);
+        assertNotNull(idfcDiag.parsed);
+        assertEquals(100.0, idfcDiag.parsed.amount, 0.001);
+        assertEquals("expense", idfcDiag.parsed.type);
+        assertEquals("VEN-KATARAMANAN P", idfcDiag.parsed.merchant);
+        assertEquals("person", idfcDiag.parsed.partyType);
+        assertEquals("IDFC FIRST Bank SMS", idfcDiag.parsed.upiAppLabel);
+        assertEquals("bank_sms_alert", idfcDiag.parsed.sourceKind);
+
+        UpiNotificationParser.ParseDiagnostic dltFallbackDiag =
+                UpiNotificationParser.parseWithDiagnostic(
+                        gMsg,
+                        "AX-NEWBNK-S",
+                        "Your A/c XX4321 debited by Rs. 250.00 on 02/01/27; CHAI POINT credited. RRN 123456789012. Team Bank of Maharashtra",
+                        1_700_000_000_000L);
+        assertEquals("captured", dltFallbackDiag.diagCode);
+        assertNotNull(dltFallbackDiag.parsed);
+        assertEquals(250.0, dltFallbackDiag.parsed.amount, 0.001);
+        assertEquals("expense", dltFallbackDiag.parsed.type);
+        assertEquals("CHAI POINT", dltFallbackDiag.parsed.merchant);
+        assertEquals("Bank of Maharashtra SMS", dltFallbackDiag.parsed.upiAppLabel);
+        assertEquals("bank_sms_alert", dltFallbackDiag.parsed.sourceKind);
+
+        UpiNotificationParser.ParseDiagnostic zomatoDiag =
+                UpiNotificationParser.parseWithDiagnostic(
+                        gMsg,
+                        "AD-ZOMATO-S",
+                        "Rs.500.00 debited from your wallet on 02/01/27. Ref 123456789012.",
+                        1_700_000_000_000L);
+        assertNull(zomatoDiag.parsed);
+        assertEquals("sender_unverified", zomatoDiag.diagCode);
+
+        UpiNotificationParser.ParseDiagnostic otpDiag =
+                UpiNotificationParser.parseWithDiagnostic(
+                        gMsg,
+                        "AD-IDFCBK-S",
+                        "Your OTP for Rs.500.00 txn is 654321. Do not share.",
+                        1_700_000_000_000L);
+        assertNull(otpDiag.parsed);
+        assertEquals("otp_or_promo", otpDiag.diagCode);
+    }
 }
