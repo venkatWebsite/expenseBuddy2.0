@@ -4,6 +4,7 @@ import {
   UPI_APPS,
   BANK_APP_NAMES,
   EMAIL_ALERT_APP_NAMES,
+  parseEmailAlertText,
   parseUpiNotificationText,
   suggestCategoryForUpi,
 } from "../upi-parser";
@@ -577,6 +578,78 @@ describe("UPI & Bank Alert Notification Parser", () => {
         packageName: "com.google.android.apps.messaging",
         title: "AD-ZOMATO-S",
         text: "Rs.500.00 debited from your wallet on 02/01/27. Ref 123456789012.",
+      }),
+      null,
+    );
+  });
+
+  it("parses debit email alerts with security/OTP/fraud/failed footers and INR. format while rejecting real OTPs and failed alerts", () => {
+    const debitWithOtpFooter = parseEmailAlertText({
+      from: "Alerts <alerts@sample.bank.in>",
+      subject: "Account Alert: Debit Transaction",
+      body: "Dear Customer, Your A/c XX1234 has been debited by INR 500.00 on 02-01-2027 towards UPI/P2M/700123456789/Swiggy. Updated Balance: INR 12,345.00. If you have not authorized this transaction, please report immediately. Do not share your OTP, MPIN, UPI PIN or CVV with anyone.",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(debitWithOtpFooter);
+    assert.equal(debitWithOtpFooter.amount, 500);
+    assert.equal(debitWithOtpFooter.type, "expense");
+    assert.equal(debitWithOtpFooter.merchant, "Swiggy");
+
+    const debitOnlyNeverShare = parseEmailAlertText({
+      from: "Alerts <noreply@sample.bank.in>",
+      subject: "Debit Alert",
+      body: "Dear Customer, Rs.250.00 has been debited from account XX1234 to VPA tea@okaxis on 02-01-27. Never share your OTP, CVV, PIN or password with anyone.",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(debitOnlyNeverShare);
+    assert.equal(debitOnlyNeverShare.amount, 250);
+    assert.equal(debitOnlyNeverShare.type, "expense");
+
+    const debitWithNotRequestedFooter = parseEmailAlertText({
+      from: "Alerts <alerts@sample.bank.in>",
+      subject: "Transaction Alert",
+      body: "Dear Customer, INR. 300.00 has been debited from A/c no. XX1234 on 02-01-27. Info: UPI/P2M/700123456789/Uber. If this transaction was not requested by you, call 18001234567.",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(debitWithNotRequestedFooter);
+    assert.equal(debitWithNotRequestedFooter.amount, 300);
+    assert.equal(debitWithNotRequestedFooter.type, "expense");
+    assert.equal(debitWithNotRequestedFooter.merchant, "Uber");
+
+    const debitWithFailedDisclaimer = parseEmailAlertText({
+      from: "Alerts <alerts@sample.bank.in>",
+      subject: "Debit Alert",
+      body: "Your A/c XX1234 has been debited by INR 450.00 on 02-01-27 Ref 700123456789. In case of failed transaction, money will be reversed in 3-5 working days.",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(debitWithFailedDisclaimer);
+    assert.equal(debitWithFailedDisclaimer.amount, 450);
+    assert.equal(debitWithFailedDisclaimer.type, "expense");
+
+    const creditWithOtpFooter = parseEmailAlertText({
+      from: "Alerts <alerts@sample.bank.in>",
+      subject: "Credit Alert",
+      body: "Dear Customer, Your A/c XX1234 has been credited with INR 500.00 on 02-01-27. Never share your OTP or PIN with anyone.",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(creditWithOtpFooter);
+    assert.equal(creditWithOtpFooter.amount, 500);
+    assert.equal(creditWithOtpFooter.type, "income");
+
+    // Real OTP emails and real failed alerts MUST still be rejected
+    assert.equal(
+      parseEmailAlertText({
+        from: "Alerts <alerts@sample.bank.in>",
+        subject: "OTP for your transaction",
+        body: "Your OTP for UPI transaction of Rs. 500.00 is 123456. Do not share this OTP with anyone.",
+      }),
+      null,
+    );
+    assert.equal(
+      parseEmailAlertText({
+        from: "Alerts <alerts@sample.bank.in>",
+        subject: "Transaction Failed",
+        body: "Dear Customer, Your UPI transaction of INR 500.00 has failed.",
       }),
       null,
     );

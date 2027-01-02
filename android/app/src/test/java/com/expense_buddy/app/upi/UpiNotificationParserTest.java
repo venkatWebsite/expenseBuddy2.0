@@ -443,4 +443,73 @@ public class UpiNotificationParserTest {
         assertNull(otpDiag.parsed);
         assertEquals("otp_or_promo", otpDiag.diagCode);
     }
+
+    @Test
+    public void parsesDebitEmailAlertsWithSecurityFootersAndRejectsRealOtps() {
+        UpiNotificationParser.ParsedUpiNotification debitWithOtpFooter =
+                UpiNotificationParser.parseEmailAlert(
+                        "Alerts <alerts@sample.bank.in>",
+                        "Account Alert: Debit Transaction",
+                        "Dear Customer, Your A/c XX1234 has been debited by INR 500.00 on 02-01-2027 towards UPI/P2M/700123456789/Swiggy. Updated Balance: INR 12,345.00. If you have not authorized this transaction, please report immediately. Do not share your OTP, MPIN, UPI PIN or CVV with anyone.",
+                        1_700_000_000_000L);
+        assertNotNull(debitWithOtpFooter);
+        assertEquals(500.0, debitWithOtpFooter.amount, 0.001);
+        assertEquals("expense", debitWithOtpFooter.type);
+        assertEquals("Swiggy", debitWithOtpFooter.merchant);
+
+        UpiNotificationParser.ParsedUpiNotification debitOnlyNeverShare =
+                UpiNotificationParser.parseEmailAlert(
+                        "Alerts <noreply@sample.bank.in>",
+                        "Debit Alert",
+                        "Dear Customer, Rs.250.00 has been debited from account XX1234 to VPA tea@okaxis on 02-01-27. Never share your OTP, CVV, PIN or password with anyone.",
+                        1_700_000_000_000L);
+        assertNotNull(debitOnlyNeverShare);
+        assertEquals(250.0, debitOnlyNeverShare.amount, 0.001);
+        assertEquals("expense", debitOnlyNeverShare.type);
+
+        UpiNotificationParser.ParsedUpiNotification debitInrDot =
+                UpiNotificationParser.parseEmailAlert(
+                        "Alerts <alerts@sample.bank.in>",
+                        "Transaction Alert",
+                        "Dear Customer, INR. 300.00 has been debited from A/c no. XX1234 on 02-01-27. Info: UPI/P2M/700123456789/Uber. If this transaction was not requested by you, call 18001234567.",
+                        1_700_000_000_000L);
+        assertNotNull(debitInrDot);
+        assertEquals(300.0, debitInrDot.amount, 0.001);
+        assertEquals("expense", debitInrDot.type);
+        assertEquals("Uber", debitInrDot.merchant);
+
+        UpiNotificationParser.ParsedUpiNotification debitFailedDisclaimer =
+                UpiNotificationParser.parseEmailAlert(
+                        "Alerts <alerts@sample.bank.in>",
+                        "Debit Alert",
+                        "Your A/c XX1234 has been debited by INR 450.00 on 02-01-27 Ref 700123456789. In case of failed transaction, money will be reversed in 3-5 working days.",
+                        1_700_000_000_000L);
+        assertNotNull(debitFailedDisclaimer);
+        assertEquals(450.0, debitFailedDisclaimer.amount, 0.001);
+        assertEquals("expense", debitFailedDisclaimer.type);
+
+        UpiNotificationParser.ParsedUpiNotification creditWithOtpFooter =
+                UpiNotificationParser.parseEmailAlert(
+                        "Alerts <alerts@sample.bank.in>",
+                        "Credit Alert",
+                        "Dear Customer, Your A/c XX1234 has been credited with INR 500.00 on 02-01-27. Never share your OTP or PIN with anyone.",
+                        1_700_000_000_000L);
+        assertNotNull(creditWithOtpFooter);
+        assertEquals(500.0, creditWithOtpFooter.amount, 0.001);
+        assertEquals("income", creditWithOtpFooter.type);
+
+        // Real OTP emails and real failed alerts must still be rejected
+        assertNull(
+                UpiNotificationParser.parseEmailAlert(
+                        "Alerts <alerts@sample.bank.in>",
+                        "OTP for your transaction",
+                        "Your OTP for UPI transaction of Rs. 500.00 is 123456. Do not share this OTP with anyone.",
+                        1_700_000_000_000L));
+        assertNull(
+                UpiNotificationParser.parseEmailAlert(
+                        "Alerts <alerts@sample.bank.in>",
+                        "Transaction Failed",
+                        "Dear Customer, Your UPI transaction of INR 500.00 has failed.",
+                        1_700_000_000_000L));
+    }
 }

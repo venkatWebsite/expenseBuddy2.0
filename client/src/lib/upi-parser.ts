@@ -172,10 +172,15 @@ const PROMO_REGEX =
   /\b(cashback\s*offer|scratch\s*card|win\s*up\s*to|get\s*up\s*to|earn\s*cashback|win\s*cashback|offers?|voucher|coupon|reminder)\b/i;
 
 const CONFIRMED_TXN_LEAD_REGEX =
-  /(?:\b(?:you\s+(?:paid|sent|transferred)|(?:paid|sent|transferred)\s+(?:₹|rs\.?|inr)|has\s+been\s+(?:debited|credited)|is\s+(?:debited|credited)|debited\s+(?:from|by|for|with)|credited\s+(?:to|by|with)|payment\s+(?:successful|completed|done|received)|money\s+(?:sent|received|transfer))\b|(?:₹|rs\.?|inr)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\s+(?:paid|sent|debited|credited|received|transferred)\b)/i;
+  /(?:\b(?:you\s+(?:paid|sent|transferred)|(?:paid|sent|transferred)\s+(?:₹|rs\.?|inr\.?)|has\s+been\s+(?:debited|credited)|is\s+(?:debited|credited)|debited\s+(?:from|by|for|with|to|on|at|₹|rs\.?|inr\.?)|credited\s+(?:to|by|with|from|on|at|₹|rs\.?|inr\.?)|payment\s+(?:successful|completed|done|received)|money\s+(?:sent|received|transfer))\b|(?:₹|rs\.?|inr\.?)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\s+(?:paid|sent|debited|credited|received|transferred)\b)/i;
 
 const EMAIL_FOOTER_REGEX =
-  /(?:if\s+you\s+(?:have\s+not|did\s+not)\s+(?:authori[sz]e|perform|initiate|make)\b|if\s+not\s+(?:u|you)\b|not\s+you\?\s*call\b|sms\s+block\b|this\s+is\s+(?:an?\s+)?(?:auto[\s-]?generated|system[\s-]?generated)\s+(?:e-?mail|alert|message)\b|please\s+do\s+not\s+reply\b|click\s+here\s+to\s+unsubscribe\b|\bto\s+unsubscribe\b|\bwarm\s+regards\b|\bbest\s+regards\b|\bdisclaimer\s*:).*$/i;
+  /(?:if\s+you\s+(?:have\s+not|haven't|did\s+not|didn't)\s+(?:authori[sz]e|perform|initiate|make|request)\w*\b|if\s+this\s+(?:transaction|txn|payment)\s+(?:was|is)\s+not\b|if\s+not\s+(?:done\s+by\s+)?(?:u|you)\b|call\s+[+\d\s\-]{6,}\s+if\s+not\b|not\s+(?:done\s+by\s+)?you\?\s*call\b|in\s+case\s+(?:of\s+(?:a\s+)?failed|you\s+(?:have|did)\s+not)\b|sms\s+block\b|this\s+is\s+(?:an?\s+)?(?:auto[\s-]?generated|system[\s-]?generated)\s+(?:e-?mail|alert|message)\b|please\s+do\s+not\s+reply\b|click\s+here\s+to\s+unsubscribe\b|\bto\s+unsubscribe\b|\bwarm\s+regards\b|\bbest\s+regards\b|\bdisclaimer\s*:).*$/i;
+
+// Trailing bank security boilerplate stripped ONLY when a confirmed debit/credit lead precedes it
+// and no OTP/security keyword appears before it.
+const SECURITY_DISCLAIMER_TAIL_REGEX =
+  /(?:please\s+)?(?:never|do\s+not)\s+share\s+(?:your\s+|any\s+)?(?:otp|mpin|upi\s*pin|pin|cvv|password|passcode|card\s*details|bank\s*details|account\s*details)\b.*$/i;
 
 const PHONE_NUMBER_SENDER_REGEX = /^\+?\d[\d\s\-()]{6,}$/;
 const DLT_PROMO_SENDER_REGEX = /^[A-Z0-9]{2}-[A-Z0-9]{4,10}-P$/i;
@@ -187,7 +192,7 @@ const VERIFIED_BANK_ALERT_REGEX =
   /(?:\.bank\.in\b|hdfc\s*bank|hdfcbank|hdfc\.bank\.in|instaalerts?|icici\s*bank|icicibank|state\s*bank\s*of\s*india|\bsbi\b|sbi\.co\.in|axis\s*bank|axisbank|kotak(?:\s*mahindra)?\s*bank|kotak\s*811|kotak\.com|idfc\s*first|idfcfirstbank|idfcbk|idfcbn|indusind|canara\s*bank|canarabank|bank\s*of\s*baroda|bob\s*world|bankofbaroda|punjab\s*national\s*bank|\bpnb\b|pnbindia|federal\s*bank|federalbank|yes\s*bank|yesbank|au\s*(?:small\s*finance\s*)?bank|aubank|rbl\s*bank|rblbank|union\s*bank|indian\s*bank|bank\s*of\s*india|bank\s*of\s*maharashtra|mahabk|jio\s*payments\s*bank|equitas|ujjivan|dcb\s*bank|tamilnad\s*mercantile|csb\s*bank|central\s*bank|uco\s*bank|indian\s*overseas|\biob\b|south\s*indian\s*bank|karur\s*vysya|karnataka\s*bank|city\s*union\s*bank|bandhan\s*bank|standard\s*chartered|hsbc|dbs\s*bank|airtel\s*payments\s*bank|paytm\s*payments\s*bank|india\s*post\s*payments\s*bank|sbi\s*card|onecard|american\s*express|amex|google\s*pay|\bgpay\b|googlepay-noreply|payments-noreply@google\.com|phonepe\.com|\bphonepe\b|paytm\.com|\bpaytm\b|amazon\s*pay|amazonpay\.in|cred\.club|\bcred\b|npci\.org\.in|\bbhim\b|jupiter\.money|epifi\.com|fi\s*money|sliceit\.com|mobikwik\.com|navi\.com)/i;
 
 const BANK_TXN_CONTEXT_REGEX =
-  /(?:\b(?:a\/c|acct|account|vpa|rrn|upi\s*(?:ref|txn|transaction|id|payment|transfer)|transaction\s*id|info\s*:|instaalert|transaction\s*alert|trf\s+to|you\s+paid|you\s+sent|paid\s+you|sent\s+you|money\s+sent|money\s+transfer|payment\s+receipt|payment\s+successful|payment\s+completed|imps|neft|rtgs)\b|\bref(?:\s*no\.?)?\s*[:#-]?\s*[a-z0-9]{6,}\b|\bupi\s*[:/]|ending\s*(?:with|in)?\s*[x*\d]+|debited\s*(?:from|by|for|with)|credited\s*(?:to|with|by)|card\s*(?:ending|xx|\*\*|no))/i;
+  /(?:\b(?:a\/c|acct|account|vpa|rrn|upi\s*(?:ref|txn|transaction|id|payment|transfer)|transaction\s*id|info\s*:|instaalert|transaction\s*alert|debit\s*alert|credit\s*alert|trf\s+to|you\s+paid|you\s+sent|paid\s+you|sent\s+you|money\s+sent|money\s+transfer|payment\s+receipt|payment\s+successful|payment\s+completed|imps|neft|rtgs)\b|\bref(?:\s*no\.?)?\s*[:#-]?\s*[a-z0-9]{6,}\b|\bupi\s*[:/]|ending\s*(?:with|in)?\s*[x*\d]+|debited\s*(?:from|by|for|with|to|on|at|₹|rs\.?|inr\.?)|credited\s*(?:to|with|by|from|on|at|₹|rs\.?|inr\.?)|card\s*(?:ending|xx|\*\*|no))/i;
 
 const AMAZON_SHIPPING_REGEX =
   /\b(shipped|delivered|out\s*for\s*delivery|arriving|dispatched|order\s*confirmed|package|tracking|expected\s*by)\b/i;
@@ -198,18 +203,18 @@ const AMAZON_PAYMENT_KEYWORD_REGEX =
 const BALANCE_CLAUSE_REGEX =
   /(?:avl\.?\s*bal(?:ance)?|avail(?:able)?\.?\s*bal(?:ance)?|a\/c\s*bal(?:ance)?|bal(?:ance)?\s*(?:is|:)).*$/i;
 
-const AMOUNT_REGEX = /(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
-const AMOUNT_SUFFIX_REGEX = /\b([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:₹|rs\.?|inr)\b/i;
+const AMOUNT_REGEX = /(?:₹|rs\.?|inr\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
+const AMOUNT_SUFFIX_REGEX = /\b([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:₹|rs\.?|inr\.?)\b/i;
 const AMOUNT_VERB_FALLBACK_REGEX =
   /\b(?:debited|credited|debit\s+of|credit\s+of|sent|paid)\s+(?:by|for|with|of)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\b(?!\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\/|-|:))/i;
 
 // 4-tier ordered classification: explicit income lead -> explicit debit lead -> income -> expense
 // Handles both "Rahul paid you ₹500" (income) and "ICICI Acct debited for Rs 500; RAHUL credited" (expense).
 const EXPLICIT_INCOME_LEAD_REGEX =
-  /\b(paid\s+you|sent\s+you|transferred\s+you|received\s+from|money\s+received|payment\s+received|successfully\s+received|added\s+to\s+your|refund|refunded|cashback\s+credited|cashback\s+received|got\s+(?:₹|rs\.?|inr))\b/i;
+  /\b(paid\s+you|sent\s+you|transferred\s+you|received\s+from|money\s+received|payment\s+received|successfully\s+received|added\s+to\s+your|refund|refunded|cashback\s+credited|cashback\s+received|got\s+(?:₹|rs\.?|inr\.?))\b/i;
 
 const EXPLICIT_DEBIT_LEAD_REGEX =
-  /(?:\b(?:a\/c|acct|account)\b.{0,40}\b(?:is\s+|has\s+been\s+)?debited\b|\bdebited\s+(?:from|by|for|with)\b|\bhas\s+been\s+debited\b|\bis\s+debited\b|\bdebit\s+(?:of|by)\b|\bsent\s+(?:₹|rs\.?|inr)\b|\byou\s+(?:paid|sent|transferred)\b)/i;
+  /(?:\b(?:a\/c|acct|account)\b.{0,40}\b(?:is\s+|has\s+been\s+)?debited\b|\bdebited\s+(?:from|by|for|with|to|₹|rs\.?|inr\.?)\b|\bhas\s+been\s+debited\b|\bis\s+debited\b|\bdebit\s+(?:of|by)\b|\bsent\s+(?:₹|rs\.?|inr\.?)\b|\byou\s+(?:paid|sent|transferred)\b)/i;
 
 const INCOME_REGEX =
   /\b(paid\s+you|sent\s+you|transferred\s+you|received|credited|credit\s+of|money\s+received|payment\s+received|successfully\s+received|added\s+to\s+your|refund|refunded|cashback\s+credited|cashback\s+received|got\s+(?:₹|rs\.?|inr))\b/i;
@@ -515,6 +520,30 @@ export function normalizeWhitespace(raw: string): string {
     .trim();
 }
 
+function stripBankFooter(text: string): string {
+  if (!text) return "";
+  let result = text;
+  const footerMatch = EMAIL_FOOTER_REGEX.exec(result);
+  if (footerMatch && footerMatch.index > 0) {
+    const prefix = result.slice(0, footerMatch.index).trim();
+    if (prefix.length >= 20 && !OTP_SECURITY_REGEX.test(prefix)) {
+      result = prefix;
+    }
+  }
+  const secMatch = SECURITY_DISCLAIMER_TAIL_REGEX.exec(result);
+  if (secMatch && secMatch.index > 0) {
+    const prefix = result.slice(0, secMatch.index).trim();
+    if (
+      prefix.length >= 20 &&
+      CONFIRMED_TXN_LEAD_REGEX.test(prefix) &&
+      !OTP_SECURITY_REGEX.test(prefix)
+    ) {
+      result = prefix;
+    }
+  }
+  return result;
+}
+
 export function diagnoseUpiNotificationText(input: {
   packageName?: string;
   appId?: AlertSourceId;
@@ -534,19 +563,18 @@ export function diagnoseUpiNotificationText(input: {
     return { parsed: null, reason: "No notification text provided" };
   }
 
-  // Hard security/OTP check on FULL text first so OTPs are never missed
-  if (OTP_SECURITY_REGEX.test(combined)) {
-    return { parsed: null, reason: "Blocked: OTP / security alert" };
-  }
-
-  // Strip standard bank email/SMS disclaimers/footers before non-transaction checks
+  // Strip standard bank email/SMS disclaimers/footers BEFORE OTP and non-transaction checks
+  // so footers like "Never share your OTP, CVV or UPI PIN" never drop real debit/credit alerts.
   let effectiveText = safeText;
   let effectiveCombined = combined;
   if (sourceMeta.sourceKind === "bank_email" || sourceMeta.sourceKind === "bank_sms_alert") {
-    const strippedBody = safeText.replace(EMAIL_FOOTER_REGEX, "").trim();
-    if (strippedBody.length >= 20) effectiveText = strippedBody;
-    const strippedCombined = combined.replace(EMAIL_FOOTER_REGEX, "").trim();
-    if (strippedCombined.length >= 20) effectiveCombined = strippedCombined;
+    effectiveText = stripBankFooter(safeText);
+    effectiveCombined = stripBankFooter(combined);
+  }
+
+  // Hard security/OTP check (runs on effectiveCombined so real OTPs are always rejected)
+  if (OTP_SECURITY_REGEX.test(effectiveCombined)) {
+    return { parsed: null, reason: "Blocked: OTP / security alert" };
   }
 
   if (HARD_REJECT_REGEX.test(effectiveCombined)) {
