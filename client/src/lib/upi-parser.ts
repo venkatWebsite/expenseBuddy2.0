@@ -1,4 +1,5 @@
 import { CATEGORIES, INCOME_CATEGORIES } from "./mock-data";
+import { isVerifiedPaymentEmailHeader } from "../../../shared/email-mime";
 import type { Category } from "./storage";
 
 export type UpiAppId =
@@ -138,10 +139,10 @@ const NON_TRANSACTION_REGEX =
   /\b(failed|declined|unsuccessful|rejected|expired|cancelled|canceled|requested|requesting|collect\s*request|pay\s*request|cashback\s*offer|scratch\s*card|win\s*up\s*to|get\s*up\s*to|earn\s*cashback|win\s*cashback|offer|voucher|coupon|reminder|due\s*soon|autopay\s*setup|mandate\s*created|pending\s*approval|statement\s*(?:is\s*)?ready|e-?statement|monthly\s*statement|bill\s*(?:is\s*)?generated|minimum\s*due|total\s*due|payment\s*due|due\s*date|credit\s*limit|pre-?approved|loan\s*offer|apply\s*now|kyc\s*(?:update|pending|reminder)|emi\s*reminder|unsubscribe)\b/i;
 
 const VERIFIED_BANK_ALERT_REGEX =
-  /(?:hdfc\s*bank|hdfcbank|hdfc\.bank\.in|instaalerts?|icici\s*bank|icicibank|state\s*bank\s*of\s*india|\bsbi\b|sbi\.co\.in|axis\s*bank|axisbank|kotak(?:\s*mahindra)?\s*bank|kotak\s*811|kotak\.com|idfc\s*first|idfcfirstbank|indusind|canara\s*bank|canarabank|bank\s*of\s*baroda|bob\s*world|bankofbaroda|punjab\s*national\s*bank|\bpnb\b|pnbindia|federal\s*bank|federalbank|yes\s*bank|yesbank|au\s*(?:small\s*finance\s*)?bank|aubank|rbl\s*bank|rblbank|union\s*bank|indian\s*bank|bank\s*of\s*india|central\s*bank|uco\s*bank|indian\s*overseas|\biob\b|south\s*indian\s*bank|karur\s*vysya|karnataka\s*bank|city\s*union\s*bank|bandhan\s*bank|standard\s*chartered|hsbc|dbs\s*bank|airtel\s*payments\s*bank|paytm\s*payments\s*bank|india\s*post\s*payments\s*bank|sbi\s*card|onecard|american\s*express|amex)/i;
+  /(?:\.bank\.in\b|hdfc\s*bank|hdfcbank|hdfc\.bank\.in|instaalerts?|icici\s*bank|icicibank|state\s*bank\s*of\s*india|\bsbi\b|sbi\.co\.in|axis\s*bank|axisbank|kotak(?:\s*mahindra)?\s*bank|kotak\s*811|kotak\.com|idfc\s*first|idfcfirstbank|indusind|canara\s*bank|canarabank|bank\s*of\s*baroda|bob\s*world|bankofbaroda|punjab\s*national\s*bank|\bpnb\b|pnbindia|federal\s*bank|federalbank|yes\s*bank|yesbank|au\s*(?:small\s*finance\s*)?bank|aubank|rbl\s*bank|rblbank|union\s*bank|indian\s*bank|bank\s*of\s*india|central\s*bank|uco\s*bank|indian\s*overseas|\biob\b|south\s*indian\s*bank|karur\s*vysya|karnataka\s*bank|city\s*union\s*bank|bandhan\s*bank|standard\s*chartered|hsbc|dbs\s*bank|airtel\s*payments\s*bank|paytm\s*payments\s*bank|india\s*post\s*payments\s*bank|sbi\s*card|onecard|american\s*express|amex|google\s*pay|\bgpay\b|googlepay-noreply|payments-noreply@google\.com|phonepe\.com|\bphonepe\b|paytm\.com|\bpaytm\b|amazon\s*pay|amazonpay\.in|cred\.club|\bcred\b|npci\.org\.in|\bbhim\b|jupiter\.money|epifi\.com|fi\s*money|sliceit\.com|mobikwik\.com|navi\.com)/i;
 
 const BANK_TXN_CONTEXT_REGEX =
-  /(?:\b(?:a\/c|acct|account|vpa|upi\s*(?:ref|txn|transaction|id|payment)|info\s*:|instaalert|transaction\s*alert|trf\s+to)\b|upi\/|ending\s*(?:with|in)?\s*[x*\d]+|debited\s*(?:from|by|for|with)|credited\s*(?:to|with|by)|card\s*(?:ending|xx|\*\*|no))/i;
+  /(?:\b(?:a\/c|acct|account|vpa|upi\s*(?:ref|txn|transaction|id|payment)|transaction\s*id|info\s*:|instaalert|transaction\s*alert|trf\s+to|you\s+paid|you\s+sent|paid\s+you|sent\s+you|money\s+sent|payment\s+receipt)\b|upi\/|ending\s*(?:with|in)?\s*[x*\d]+|debited\s*(?:from|by|for|with)|credited\s*(?:to|with|by)|card\s*(?:ending|xx|\*\*|no))/i;
 
 const AMAZON_SHIPPING_REGEX =
   /\b(shipped|delivered|out\s*for\s*delivery|arriving|dispatched|order\s*confirmed|package|tracking|expected\s*by)\b/i;
@@ -167,13 +168,13 @@ const UPI_SLASH_INFO_REGEX =
 
 const INCOME_PARTY_REGEXES = [
   /^([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)\s+(?:paid|sent|transferred)\s+you\b/i,
-  /\b(?:from|by)\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|to|for|at|ref|utr|upi|in|with|\.|,|!|;|-)|$)/i,
+  /\b(?:from|by)\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|to|for|at|ref|utr|upi|in|with|transaction|txn)\b|[.,!;:\-]|$)/i,
   /^([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)\s+refunded\b/i,
 ];
 
 const EXPENSE_PARTY_REGEXES = [
-  /\b(?:to|at)\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|from|for|ref|utr|upi|in|with|is|was|successful|completed|\.|,|!|;|-)|$)/i,
-  /\bfor\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|ref|utr|upi|\.|,|!|;)|$)/i,
+  /\b(?:to|at)\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|from|for|ref|utr|upi|in|with|is|was|successful|completed|transaction|txn)\b|[.,!;:\-]|$)/i,
+  /\bfor\s+([A-Za-z][A-Za-z0-9 .&'-]{1,60}?)(?:\s+(?:on|via|using|through|ref|utr|upi|transaction|txn)\b|[.,!;:]|$)/i,
 ];
 
 const VPA_REGEX = /\b(?:vpa\s+)?[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+/gi;
@@ -213,11 +214,28 @@ const BANK_NAME_RULES: Array<[RegExp, string]> = [
   [/dbs\s*bank/i, "DBS Bank"],
   [/onecard/i, "OneCard"],
   [/american\s*express|amex/i, "Amex"],
+  [/google\s*pay|\bgpay\b|googlepay|payments-noreply@google\.com/i, "Google Pay"],
+  [/phonepe/i, "PhonePe"],
+  [/paytm\s*payments\s*bank/i, "Paytm Payments Bank"],
+  [/paytm/i, "Paytm"],
+  [/amazon\s*pay|amazonpay/i, "Amazon Pay"],
+  [/cred\.club|\bcred\b/i, "CRED"],
+  [/npci\.org\.in|\bbhim\b/i, "BHIM"],
+  [/jupiter\.money|\bjupiter\b/i, "Jupiter"],
+  [/epifi\.com|fi\s*money/i, "Fi Money"],
+  [/sliceit\.com|\bslice\b/i, "Slice"],
+  [/mobikwik/i, "MobiKwik"],
+  [/navi\.com|\bnavi\b/i, "Navi"],
 ];
 
-function detectBankName(combined: string): string | null {
+function detectBankName(title: string, scrubbedCombined: string): string | null {
+  if (title) {
+    for (const [regex, name] of BANK_NAME_RULES) {
+      if (regex.test(title)) return name;
+    }
+  }
   for (const [regex, name] of BANK_NAME_RULES) {
-    if (regex.test(combined)) return name;
+    if (regex.test(scrubbedCombined)) return name;
   }
   return null;
 }
@@ -429,10 +447,10 @@ export function parseUpiNotificationText(input: {
   if (sourceMeta.sourceKind === "bank_email") {
     if (!VERIFIED_BANK_ALERT_REGEX.test(combined)) return null;
     if (!BANK_TXN_CONTEXT_REGEX.test(combined)) return null;
-    const detectedBank = detectBankName(combined);
+    const detectedBank = detectBankName(safeTitle, redactInlinePii(combined));
     resolvedLabel = detectedBank ? `${detectedBank} Email` : "Bank Email";
   } else if (sourceMeta.sourceKind === "bank_app" && resolvedLabel === "Bank App") {
-    const detectedBank = detectBankName(combined);
+    const detectedBank = detectBankName(safeTitle, redactInlinePii(combined));
     if (detectedBank) resolvedLabel = detectedBank;
   }
 
@@ -488,6 +506,28 @@ export function parseUpiNotificationText(input: {
     fingerprint,
     crossSourceKey,
   };
+}
+
+/**
+ * Parses a fetched email alert after strictly verifying the sender header belongs to a
+ * verified Indian bank or official UPI app (blocking all consumer webmail senders).
+ */
+export function parseEmailAlertText(input: {
+  from: string;
+  subject: string;
+  body: string;
+  timestamp?: number;
+}): ParsedUpiEvent | null {
+  if (!isVerifiedPaymentEmailHeader(input.from, input.subject)) {
+    return null;
+  }
+  const safeTitle = `${(input.subject || "").trim()} ${(input.from || "").trim()}`.trim();
+  return parseUpiNotificationText({
+    packageName: "com.google.android.gm",
+    title: safeTitle,
+    text: input.body || "",
+    timestamp: input.timestamp,
+  });
 }
 
 const EXPENSE_CATEGORY_RULES: Array<{ categoryId: string; regex: RegExp }> = [

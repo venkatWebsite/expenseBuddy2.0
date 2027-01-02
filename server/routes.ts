@@ -11,6 +11,7 @@ import {
   type OAuthPlatform,
 } from "./auth-tokens";
 import passport from "passport";
+import { fetchImapTransactions, IMAP_TLS_PORT, verifyImapAccount } from "./email-imap";
 
 const ANDROID_CALLBACK_URL = "com.expense_buddy.app://auth/callback";
 
@@ -333,6 +334,117 @@ export async function registerRoutes(
     } catch (err) {
       console.error("Verify user error:", err);
       res.status(500).json({ error: "Failed to verify user" });
+    }
+  });
+
+  // Stateless, read-only IMAP-over-TLS endpoints (never stores or logs credentials/emails)
+  app.post("/api/email/verify", strictAuthLimiter, async (req, res) => {
+    const { email, host, port, password } = req.body ?? {};
+    if (
+      typeof email !== "string" ||
+      !email.trim() ||
+      email.trim().length > 254 ||
+      typeof host !== "string" ||
+      !host.trim() ||
+      host.trim().length > 253 ||
+      typeof password !== "string" ||
+      password.length === 0 ||
+      password.length > 256
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: "Valid email address, IMAP host, and App Password are required.",
+      });
+    }
+    if (port !== undefined && Number(port) !== IMAP_TLS_PORT) {
+      return res.status(400).json({
+        ok: false,
+        error: "Only IMAP over TLS (port 993) is supported.",
+      });
+    }
+
+    try {
+      const result = await verifyImapAccount({
+        host: host.trim(),
+        port: IMAP_TLS_PORT,
+        email: email.trim(),
+        password,
+      });
+      return res.json({
+        ok: result.ok,
+        totalMessages: result.totalMessages,
+        ...(result.error ? { error: result.error } : {}),
+      });
+    } catch (err) {
+      return res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : "Could not verify email account.",
+      });
+    }
+  });
+
+  app.post("/api/email/fetch", strictAuthLimiter, async (req, res) => {
+    const { email, host, port, password, fromStartMs, toEndMs } = req.body ?? {};
+    if (
+      typeof email !== "string" ||
+      !email.trim() ||
+      email.trim().length > 254 ||
+      typeof host !== "string" ||
+      !host.trim() ||
+      host.trim().length > 253 ||
+      typeof password !== "string" ||
+      password.length === 0 ||
+      password.length > 256
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: "Valid email address, IMAP host, and App Password are required.",
+      });
+    }
+    if (port !== undefined && Number(port) !== IMAP_TLS_PORT) {
+      return res.status(400).json({
+        ok: false,
+        error: "Only IMAP over TLS (port 993) is supported.",
+      });
+    }
+
+    const start = Number(fromStartMs);
+    const end = Number(toEndMs);
+    const maxSpanMs = 90 * 86_400_000;
+    if (
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      start <= 0 ||
+      end <= 0 ||
+      start > end ||
+      end - start > maxSpanMs
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: "Invalid date range (maximum 90 days).",
+      });
+    }
+
+    try {
+      const result = await fetchImapTransactions({
+        host: host.trim(),
+        port: IMAP_TLS_PORT,
+        email: email.trim(),
+        password,
+        fromStartMs: start,
+        toEndMs: end,
+      });
+      return res.json({
+        ok: true,
+        scannedInRange: result.scannedInRange,
+        matchedAlerts: result.matchedAlerts,
+        items: result.items,
+      });
+    } catch (err) {
+      return res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : "Failed to fetch emails.",
+      });
     }
   });
 

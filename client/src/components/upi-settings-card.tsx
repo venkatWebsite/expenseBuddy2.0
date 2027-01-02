@@ -9,7 +9,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Smartphone,
-  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import UpiLogo from "./upi-logo";
@@ -36,21 +35,7 @@ import {
 } from "@/lib/upi-bridge";
 import { cn } from "@/lib/utils";
 
-interface UpiSettingsCardProps {
-  currency: string;
-  upiSpendLimit: string;
-  upiSpendLimitPeriod: "weekly" | "monthly";
-  onUpiSpendLimitChange: (val: string) => void;
-  onUpiSpendLimitPeriodChange: (period: "weekly" | "monthly") => void;
-}
-
-export default function UpiSettingsCard({
-  currency,
-  upiSpendLimit,
-  upiSpendLimitPeriod,
-  onUpiSpendLimitChange,
-  onUpiSpendLimitPeriodChange,
-}: UpiSettingsCardProps) {
+export default function UpiSettingsCard() {
   const isNative = Capacitor.isNativePlatform();
   const [settings, setSettings] = useState<UpiSettings>(() => getUpiSettings());
   const [nativeStatus, setNativeStatus] = useState<NativeUpiStatus | null>(null);
@@ -157,9 +142,19 @@ export default function UpiSettingsCard({
   };
 
   const handleToggleFallback = async (field: "trackBankEmails" | "trackBankApps") => {
-    const nextVal = !settings[field];
-    await persistSettings({ ...settings, [field]: nextVal });
     const label = field === "trackBankEmails" ? "Bank Email Alerts" : "Bank App Alerts";
+    if (!isNative) {
+      toast.info(
+        `Live push ${label} run only on the Android app. Use Email UPI Aggregator above to fetch emails on web.`,
+      );
+      return;
+    }
+    const nextVal = !settings[field];
+    if (nextVal && (!nativeStatus?.permissionGranted || !settings.consentAcceptedAt)) {
+      setShowConsent(true);
+      return;
+    }
+    await persistSettings({ ...settings, [field]: nextVal });
     toast.info(`${label} ${nextVal ? "enabled" : "turned off"}`);
   };
 
@@ -297,6 +292,17 @@ export default function UpiSettingsCard({
             Reads UPI app alerts directly. Enable Bank Email Alerts below for guaranteed ≤ ₹500
             coverage under Jan 2027 RBI rules.
           </p>
+          {isNative && nativeStatus?.lastAlertAt ? (
+            <p className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 px-1">
+              Last alert:{" "}
+              {new Date(nativeStatus.lastAlertAt).toLocaleString(undefined, {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </p>
+          ) : null}
         </div>
 
         {/* Capture Mode & Transaction Types */}
@@ -363,52 +369,6 @@ export default function UpiSettingsCard({
                 Expenses Only
               </button>
             </div>
-          </div>
-
-          {/* Weekly / Monthly UPI Spend Limit */}
-          <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="upi-spend-limit"
-                className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider ml-0.5"
-              >
-                UPI Spend Limit (Optional)
-              </label>
-              <div className="flex bg-secondary/60 p-0.5 rounded-lg border border-border/50">
-                {(["weekly", "monthly"] as const).map((period) => (
-                  <button
-                    key={period}
-                    type="button"
-                    onClick={() => onUpiSpendLimitPeriodChange(period)}
-                    className={cn(
-                      "px-2.5 py-1 rounded-md text-[10px] font-bold capitalize transition-all",
-                      upiSpendLimitPeriod === period
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {period}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="relative">
-              <Wallet className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50 pointer-events-none" />
-              <input
-                id="upi-spend-limit"
-                type="number"
-                min="1"
-                step="any"
-                inputMode="decimal"
-                value={upiSpendLimit}
-                onChange={(e) => onUpiSpendLimitChange(e.target.value)}
-                placeholder={`e.g. ${upiSpendLimitPeriod === "weekly" ? "3000" : "15000"} (${currency})`}
-                className="money w-full bg-secondary/35 border border-transparent focus:border-primary/30 rounded-xl p-3 pl-10 text-sm font-bold outline-none transition-all"
-              />
-            </div>
-            <p className="text-[10px] text-muted-foreground ml-0.5">
-              Tap <strong>Save Changes</strong> above to update your {upiSpendLimitPeriod} UPI limit.
-            </p>
           </div>
         </div>
 
@@ -496,90 +456,135 @@ export default function UpiSettingsCard({
           )}
         </div>
 
-        {/* Opt-In RBI ≤ ₹500 Fallback: Bank Email Alerts & Bank App Alerts */}
+        {/* Opt-In Live Push Alerts for ≤ ₹500 (Android) */}
         <div className="border-t border-border/60 pt-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-foreground">
-              All Payments Including ≤ ₹500 (RBI Fallback)
+              Live Push Alerts for ≤ ₹500 (Android)
             </span>
-            <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary shrink-0">
-              Opt-in
+            <span
+              className={cn(
+                "text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0",
+                !isNative
+                  ? "bg-secondary text-muted-foreground"
+                  : !nativeStatus?.permissionGranted
+                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    : nativeStatus?.listenerConnected
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                      : "bg-primary/10 text-primary",
+              )}
+            >
+              {!isNative
+                ? "Android App Only"
+                : !nativeStatus?.permissionGranted
+                  ? "Needs Access"
+                  : nativeStatus?.listenerConnected
+                    ? "Listening"
+                    : "Opt-in"}
             </span>
           </div>
 
           <div className="space-y-2">
-            <div className="rounded-xl bg-secondary/35 border border-border/50 p-3 flex items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-teal-500/12 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <MailCheck className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold text-foreground leading-tight">
-                    Bank Email Alerts
-                  </p>
-                  <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">
-                    Gmail, Outlook, Samsung, Yahoo · Verified bank alerts only (personal emails
-                    ignored)
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.trackBankEmails}
-                aria-label="Toggle opt-in Bank Email Alerts for payments under ₹500"
-                onClick={() => handleToggleFallback("trackBankEmails")}
-                className={cn(
-                  "w-10 h-5.5 rounded-full relative transition-colors shrink-0",
-                  settings.trackBankEmails ? "bg-primary" : "bg-zinc-300 dark:bg-zinc-700",
-                )}
-              >
-                <span
-                  className={cn(
-                    "absolute top-0.5 w-4.5 h-4.5 bg-white rounded-full transition-all shadow-sm",
-                    settings.trackBankEmails ? "right-0.5" : "left-0.5",
-                  )}
-                />
-              </button>
-            </div>
+            {(
+              [
+                {
+                  field: "trackBankEmails" as const,
+                  title: "Bank Email Alerts",
+                  subtitle: "Gmail, Outlook, Samsung, Yahoo · Verified bank alerts only",
+                  detected: nativeStatus?.installedEmailApps || [],
+                  icon: <MailCheck className="w-4 h-4" />,
+                  iconClass: "bg-teal-500/12 text-teal-600 dark:text-teal-400",
+                  ariaLabel: "Toggle opt-in Bank Email Alerts for payments under ₹500",
+                },
+                {
+                  field: "trackBankApps" as const,
+                  title: "Bank App Alerts",
+                  subtitle: "HDFC, ICICI, SBI, Axis, Kotak, IDFC, Canara, BOB & 6 more banks",
+                  detected: nativeStatus?.installedBankApps || [],
+                  icon: <Landmark className="w-4 h-4" />,
+                  iconClass: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+                  ariaLabel: "Toggle opt-in Indian Bank App Alerts",
+                },
+              ] as const
+            ).map((row) => {
+              const effectiveOn =
+                isNative && Boolean(nativeStatus?.permissionGranted) && settings[row.field];
+              const rowBadge = !isNative
+                ? { label: "Android App Only", cls: "bg-secondary text-muted-foreground" }
+                : !nativeStatus?.permissionGranted
+                  ? { label: "Needs Access", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300" }
+                  : effectiveOn
+                    ? {
+                        label: nativeStatus?.listenerConnected ? "Listening" : "Active",
+                        cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+                      }
+                    : { label: "Off", cls: "bg-secondary text-muted-foreground" };
 
-            <div className="rounded-xl bg-secondary/35 border border-border/50 p-3 flex items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <Landmark className="w-4 h-4" />
+              return (
+                <div
+                  key={row.field}
+                  className="rounded-xl bg-secondary/35 border border-border/50 p-3 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div
+                      className={cn(
+                        "w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5",
+                        row.iconClass,
+                      )}
+                    >
+                      {row.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="text-[11px] font-bold text-foreground leading-tight">
+                          {row.title}
+                        </p>
+                        <span
+                          className={cn(
+                            "text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none",
+                            rowBadge.cls,
+                          )}
+                        >
+                          {rowBadge.label}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">
+                        {row.subtitle}
+                      </p>
+                      {isNative && row.detected.length > 0 && (
+                        <p className="text-[9px] text-primary font-medium mt-0.5 truncate">
+                          Detected: {row.detected.join(", ")}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={effectiveOn}
+                    aria-disabled={!isNative}
+                    aria-label={row.ariaLabel}
+                    onClick={() => handleToggleFallback(row.field)}
+                    className={cn(
+                      "w-10 h-5.5 rounded-full relative transition-colors shrink-0",
+                      !isNative && "opacity-50",
+                      effectiveOn ? "bg-primary" : "bg-zinc-300 dark:bg-zinc-700",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "absolute top-0.5 w-4.5 h-4.5 bg-white rounded-full transition-all shadow-sm",
+                        effectiveOn ? "right-0.5" : "left-0.5",
+                      )}
+                    />
+                  </button>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold text-foreground leading-tight">
-                    Bank App Alerts
-                  </p>
-                  <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">
-                    HDFC, ICICI, SBI, Axis, Kotak, IDFC, Canara, BOB &amp; 6 more banks
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.trackBankApps}
-                aria-label="Toggle opt-in Indian Bank App Alerts"
-                onClick={() => handleToggleFallback("trackBankApps")}
-                className={cn(
-                  "w-10 h-5.5 rounded-full relative transition-colors shrink-0",
-                  settings.trackBankApps ? "bg-primary" : "bg-zinc-300 dark:bg-zinc-700",
-                )}
-              >
-                <span
-                  className={cn(
-                    "absolute top-0.5 w-4.5 h-4.5 bg-white rounded-full transition-all shadow-sm",
-                    settings.trackBankApps ? "right-0.5" : "left-0.5",
-                  )}
-                />
-              </button>
-            </div>
+              );
+            })}
           </div>
           <p className="text-[10px] text-muted-foreground leading-relaxed px-0.5">
-            Auto-deduped across sources within 2 minutes so UPI app and bank email alerts never
-            double-count.
+            Auto-deduped across sources (5-minute window for email sync) so UPI app and bank email
+            alerts never double-count.
           </p>
         </div>
 

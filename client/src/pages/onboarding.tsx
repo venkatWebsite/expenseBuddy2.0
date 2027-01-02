@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Capacitor } from "@capacitor/core";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
@@ -40,13 +41,22 @@ export default function Onboarding() {
     setIsSigningIn(true);
     try {
       const result = await startGoogleSignIn();
-      if (!result.ok) {
-        const msg =
-          getAuthErrorMessage(result.error) ||
-          "Google Sign-In is currently unavailable. Please continue below with your name.";
-        setAuthError(msg);
-        toast.info("Continue locally — cloud sign-in is offline right now.");
+      if (result.ok) {
+        if (result.completed) {
+          toast.success(result.email ? `Signed in as ${result.email}` : "Signed in with Google!");
+          setLocation("/");
+        }
+        return;
       }
+      if (result.cancelled) {
+        return;
+      }
+      const msg =
+        getAuthErrorMessage(result.error ?? null) ||
+        result.error ||
+        "Google Sign-In is currently unavailable. Please continue below with your name.";
+      setAuthError(msg);
+      toast.info("Continue locally — cloud sign-in is offline right now.");
     } catch {
       const msg =
         "Could not reach Google Sign-In. Continue below with your name — all expenses stay safely on your device.";
@@ -224,7 +234,11 @@ export default function Onboarding() {
                   />
                 </svg>
               )}
-              {isSigningIn ? "Checking server..." : "Sign in with Google"}
+              {isSigningIn
+                ? Capacitor.isNativePlatform()
+                  ? "Opening Google..."
+                  : "Checking server..."
+                : "Sign in with Google"}
             </button>
           </form>
         </div>

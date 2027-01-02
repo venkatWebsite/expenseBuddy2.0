@@ -6,11 +6,29 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
 /**
- * Optional, opt-in NotificationListenerService strictly scoped to the 13 dedicated UPI apps
- * in UpiAppRegistry. Never reads SMS/chat apps, never logs raw notification content, and never
- * sends data over the network.
+ * Optional, opt-in NotificationListenerService strictly scoped to allowlisted UPI, bank, and
+ * email apps in UpiAppRegistry. Never reads SMS/chat apps, never logs raw notification content,
+ * and never sends data over the network.
  */
 public class UpiNotificationListenerService extends NotificationListenerService {
+
+    private static volatile boolean listenerConnected = false;
+
+    public static boolean isListenerConnected() {
+        return listenerConnected;
+    }
+
+    @Override
+    public void onListenerConnected() {
+        super.onListenerConnected();
+        listenerConnected = true;
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        listenerConnected = false;
+        super.onListenerDisconnected();
+    }
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
@@ -72,6 +90,7 @@ public class UpiNotificationListenerService extends NotificationListenerService 
             return;
         }
 
+        UpiStore.recordLastAlertAt(this, System.currentTimeMillis());
         UpiStore.enqueuePending(this, parsed);
         UpiTrackerPlugin.emitTransactionIfAttached(parsed);
     }

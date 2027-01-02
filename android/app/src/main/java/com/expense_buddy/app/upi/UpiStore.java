@@ -23,16 +23,32 @@ public final class UpiStore {
     private static final String KEY_ENABLED_PACKAGES = "enabled_packages";
     private static final String KEY_PENDING_QUEUE = "pending_queue";
     private static final String KEY_RECENT_FINGERPRINTS = "recent_fingerprints";
+    private static final String KEY_LAST_ALERT_AT = "last_alert_at";
 
     private static final int MAX_QUEUE_SIZE = 100;
     private static final int MAX_FINGERPRINTS = 100;
-    private static final long FINGERPRINT_TTL_MS = 5 * 60 * 1000L; // 5 minutes
+    private static final long FINGERPRINT_TTL_MS = 10 * 60 * 1000L; // 10 minutes
     private static final long CROSS_SOURCE_WINDOW_MS = 2 * 60 * 1000L; // 2 minutes
+    private static final long EMAIL_CROSS_SOURCE_WINDOW_MS = 5 * 60 * 1000L; // 5 minutes
 
     private UpiStore() {}
 
+    private static long crossSourceWindow(String sourceA, String sourceB) {
+        return ("bank_email".equals(sourceA) || "bank_email".equals(sourceB))
+                ? EMAIL_CROSS_SOURCE_WINDOW_MS
+                : CROSS_SOURCE_WINDOW_MS;
+    }
+
     private static SharedPreferences prefs(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public static synchronized long getLastAlertAt(Context context) {
+        return prefs(context).getLong(KEY_LAST_ALERT_AT, 0L);
+    }
+
+    public static synchronized void recordLastAlertAt(Context context, long ts) {
+        prefs(context).edit().putLong(KEY_LAST_ALERT_AT, ts).apply();
     }
 
     public static synchronized boolean isEnabled(Context context) {
@@ -153,7 +169,7 @@ public final class UpiStore {
                         && !src.isEmpty()
                         && !src.equals(safeSourceKind)
                         && ck.equals(safeCrossKey)
-                        && Math.abs(nowMs - ts) <= CROSS_SOURCE_WINDOW_MS) {
+                        && Math.abs(nowMs - ts) <= crossSourceWindow(src, safeSourceKind)) {
                     found = true;
                 }
                 fresh.put(entry);
@@ -195,7 +211,7 @@ public final class UpiStore {
             queue = new JSONArray();
         }
 
-        // Prevent duplicate queue insertion (exact or cross-source within 2 minutes)
+        // Prevent duplicate queue insertion (exact or cross-source within window)
         for (int i = 0; i < queue.length(); i++) {
             JSONObject existing = queue.optJSONObject(i);
             if (existing == null) continue;
@@ -209,7 +225,7 @@ public final class UpiStore {
                     && existingCross.equals(parsed.crossSourceKey)
                     && !existingSrc.isEmpty()
                     && !existingSrc.equals(parsed.sourceKind)
-                    && Math.abs(parsed.timestamp - existingTs) <= CROSS_SOURCE_WINDOW_MS) {
+                    && Math.abs(parsed.timestamp - existingTs) <= crossSourceWindow(existingSrc, parsed.sourceKind)) {
                 return;
             }
         }

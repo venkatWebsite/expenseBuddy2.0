@@ -100,11 +100,11 @@ public final class UpiNotificationParser {
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern VERIFIED_BANK_ALERT_PATTERN = Pattern.compile(
-            "(?:hdfc\\s*bank|hdfcbank|hdfc\\.bank\\.in|instaalerts?|icici\\s*bank|icicibank|state\\s*bank\\s*of\\s*india|\\bsbi\\b|sbi\\.co\\.in|axis\\s*bank|axisbank|kotak(?:\\s*mahindra)?\\s*bank|kotak\\s*811|kotak\\.com|idfc\\s*first|idfcfirstbank|indusind|canara\\s*bank|canarabank|bank\\s*of\\s*baroda|bob\\s*world|bankofbaroda|punjab\\s*national\\s*bank|\\bpnb\\b|pnbindia|federal\\s*bank|federalbank|yes\\s*bank|yesbank|au\\s*(?:small\\s*finance\\s*)?bank|aubank|rbl\\s*bank|rblbank|union\\s*bank|indian\\s*bank|bank\\s*of\\s*india|central\\s*bank|uco\\s*bank|indian\\s*overseas|\\biob\\b|south\\s*indian\\s*bank|karur\\s*vysya|karnataka\\s*bank|city\\s*union\\s*bank|bandhan\\s*bank|standard\\s*chartered|hsbc|dbs\\s*bank|airtel\\s*payments\\s*bank|paytm\\s*payments\\s*bank|india\\s*post\\s*payments\\s*bank|sbi\\s*card|onecard|american\\s*express|amex)",
+            "(?:\\.bank\\.in\\b|hdfc\\s*bank|hdfcbank|hdfc\\.bank\\.in|instaalerts?|icici\\s*bank|icicibank|state\\s*bank\\s*of\\s*india|\\bsbi\\b|sbi\\.co\\.in|axis\\s*bank|axisbank|kotak(?:\\s*mahindra)?\\s*bank|kotak\\s*811|kotak\\.com|idfc\\s*first|idfcfirstbank|indusind|canara\\s*bank|canarabank|bank\\s*of\\s*baroda|bob\\s*world|bankofbaroda|punjab\\s*national\\s*bank|\\bpnb\\b|pnbindia|federal\\s*bank|federalbank|yes\\s*bank|yesbank|au\\s*(?:small\\s*finance\\s*)?bank|aubank|rbl\\s*bank|rblbank|union\\s*bank|indian\\s*bank|bank\\s*of\\s*india|central\\s*bank|uco\\s*bank|indian\\s*overseas|\\biob\\b|south\\s*indian\\s*bank|karur\\s*vysya|karnataka\\s*bank|city\\s*union\\s*bank|bandhan\\s*bank|standard\\s*chartered|hsbc|dbs\\s*bank|airtel\\s*payments\\s*bank|paytm\\s*payments\\s*bank|india\\s*post\\s*payments\\s*bank|sbi\\s*card|onecard|american\\s*express|amex|google\\s*pay|\\bgpay\\b|googlepay-noreply|payments-noreply@google\\.com|phonepe\\.com|\\bphonepe\\b|paytm\\.com|\\bpaytm\\b|amazon\\s*pay|amazonpay\\.in|cred\\.club|\\bcred\\b|npci\\.org\\.in|\\bbhim\\b|jupiter\\.money|epifi\\.com|fi\\s*money|sliceit\\.com|mobikwik\\.com|navi\\.com)",
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern BANK_TXN_CONTEXT_PATTERN = Pattern.compile(
-            "(?i)(?:\\b(?:a/c|acct|account|vpa|upi\\s*(?:ref|txn|transaction|id|payment)|info\\s*:|instaalert|transaction\\s*alert|trf\\s+to)\\b|upi/|ending\\s*(?:with|in)?\\s*[x*\\d]+|debited\\s*(?:from|by|for|with)|credited\\s*(?:to|with|by)|card\\s*(?:ending|xx|\\*\\*|no))");
+            "(?i)(?:\\b(?:a/c|acct|account|vpa|upi\\s*(?:ref|txn|transaction|id|payment)|transaction\\s*id|info\\s*:|instaalert|transaction\\s*alert|trf\\s+to|you\\s+paid|you\\s+sent|paid\\s+you|sent\\s+you|money\\s+sent|payment\\s+receipt)\\b|upi/|ending\\s*(?:with|in)?\\s*[x*\\d]+|debited\\s*(?:from|by|for|with)|credited\\s*(?:to|with|by)|card\\s*(?:ending|xx|\\*\\*|no))");
 
     private static final Pattern AMAZON_SHIPPING_PATTERN = Pattern.compile(
             "\\b(shipped|delivered|out\\s*for\\s*delivery|arriving|dispatched|order\\s*confirmed|package|tracking|expected\\s*by)\\b",
@@ -136,13 +136,13 @@ public final class UpiNotificationParser {
     // Counterparty extraction patterns (ordered from most specific to fallback)
     private static final Pattern[] INCOME_PARTY_PATTERNS = new Pattern[] {
             Pattern.compile("^([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)\\s+(?:paid|sent|transferred)\\s+you\\b", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("\\b(?:from|by)\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|to|for|at|ref|utr|upi|in|with|\\.|,|!|;|-)|$)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\b(?:from|by)\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|to|for|at|ref|utr|upi|in|with|transaction|txn)\\b|[.,!;:\\-]|$)", Pattern.CASE_INSENSITIVE),
             Pattern.compile("^([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)\\s+refunded\\b", Pattern.CASE_INSENSITIVE)
     };
 
     private static final Pattern[] EXPENSE_PARTY_PATTERNS = new Pattern[] {
-            Pattern.compile("\\b(?:to|at)\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|from|for|ref|utr|upi|in|with|is|was|successful|completed|\\.|,|!|;|-)|$)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("\\bfor\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|ref|utr|upi|\\.|,|!|;)|$)", Pattern.CASE_INSENSITIVE)
+            Pattern.compile("\\b(?:to|at)\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|from|for|ref|utr|upi|in|with|is|was|successful|completed|transaction|txn)\\b|[.,!;:\\-]|$)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\bfor\\s+([A-Za-z][A-Za-z0-9 .&'\\-]{1,60}?)(?:\\s+(?:on|via|using|through|ref|utr|upi|transaction|txn)\\b|[.,!;:]|$)", Pattern.CASE_INSENSITIVE)
     };
 
     // PII redaction patterns
@@ -185,10 +185,36 @@ public final class UpiNotificationParser {
             { "hsbc", "HSBC" },
             { "dbs\\s*bank", "DBS Bank" },
             { "onecard", "OneCard" },
-            { "american\\s*express|amex", "Amex" }
+            { "american\\s*express|amex", "Amex" },
+            { "google\\s*pay|\\bgpay\\b|googlepay|payments-noreply@google\\.com", "Google Pay" },
+            { "phonepe", "PhonePe" },
+            { "paytm\\s*payments\\s*bank", "Paytm Payments Bank" },
+            { "paytm", "Paytm" },
+            { "amazon\\s*pay|amazonpay", "Amazon Pay" },
+            { "cred\\.club|\\bcred\\b", "CRED" },
+            { "npci\\.org\\.in|\\bbhim\\b", "BHIM" },
+            { "jupiter\\.money|\\bjupiter\\b", "Jupiter" },
+            { "epifi\\.com|fi\\s*money", "Fi Money" },
+            { "sliceit\\.com|\\bslice\\b", "Slice" },
+            { "mobikwik", "MobiKwik" },
+            { "navi\\.com|\\bnavi\\b", "Navi" }
     };
 
     private UpiNotificationParser() {}
+
+    /**
+     * Parses a fetched email alert after strictly verifying the sender header belongs to a
+     * verified Indian bank or official UPI app (blocking all consumer webmail senders).
+     */
+    public static ParsedUpiNotification parseEmailAlert(
+            String fromHeader, String subjectHeader, String bodyPlainText, long timestampMs) {
+        if (!EmailMimeExtractor.isVerifiedPaymentEmailHeader(fromHeader, subjectHeader)) {
+            return null;
+        }
+        String safeTitle = ((subjectHeader == null ? "" : subjectHeader.trim())
+                + " " + (fromHeader == null ? "" : fromHeader.trim())).trim();
+        return parse("com.google.android.gm", safeTitle, bodyPlainText, timestampMs);
+    }
 
     public static ParsedUpiNotification parse(String packageName, String title, String text, long timestamp) {
         UpiAppRegistry.UpiAppInfo appInfo = UpiAppRegistry.getAnyByPackage(packageName);
@@ -208,7 +234,7 @@ public final class UpiNotificationParser {
         if ("bank_email".equals(appInfo.sourceKind)) {
             if (!VERIFIED_BANK_ALERT_PATTERN.matcher(combined).find()) return null;
             if (!BANK_TXN_CONTEXT_PATTERN.matcher(combined).find()) return null;
-            String detectedBank = detectBankName(combined);
+            String detectedBank = detectBankName(safeTitle, redactInlinePii(combined));
             resolvedLabel = detectedBank != null ? detectedBank + " Email" : "Bank Email";
         }
 
@@ -290,9 +316,16 @@ public final class UpiNotificationParser {
                 crossSourceKey);
     }
 
-    private static String detectBankName(String combined) {
+    private static String detectBankName(String title, String scrubbedCombined) {
+        if (title != null && !title.isEmpty()) {
+            for (String[] entry : BANK_NAME_PATTERNS) {
+                if (Pattern.compile(entry[0], Pattern.CASE_INSENSITIVE).matcher(title).find()) {
+                    return entry[1];
+                }
+            }
+        }
         for (String[] entry : BANK_NAME_PATTERNS) {
-            if (Pattern.compile(entry[0], Pattern.CASE_INSENSITIVE).matcher(combined).find()) {
+            if (Pattern.compile(entry[0], Pattern.CASE_INSENSITIVE).matcher(scrubbedCombined).find()) {
                 return entry[1];
             }
         }

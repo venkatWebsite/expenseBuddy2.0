@@ -24,18 +24,36 @@ import {
 } from "./upi-storage";
 import { formatCurrency, generateId } from "./utils";
 
+export interface NativeEmailLinkStatus {
+  linked: boolean;
+  verified: boolean;
+  email?: string;
+  provider?: string;
+  host?: string;
+  port?: number;
+  verifiedAt?: number;
+  lastSyncAt?: number;
+  lastSyncCount?: number;
+  lastError?: string;
+}
+
 export interface NativeUpiStatus {
   supported: boolean;
   permissionGranted: boolean;
+  listenerConnected: boolean;
   enabled: boolean;
   trackIncome: boolean;
   trackBankApps: boolean;
   trackBankEmails: boolean;
   pendingCount: number;
+  lastAlertAt?: number;
   enabledPackages: string[];
+  installedEmailApps: string[];
+  installedBankApps: string[];
+  emailLink?: NativeEmailLinkStatus;
 }
 
-interface RawNativeUpiEvent {
+export interface RawNativeUpiEvent {
   amount: number;
   type: "expense" | "income";
   merchant: string;
@@ -61,6 +79,44 @@ interface UpiTrackerNativePlugin {
   }): Promise<NativeUpiStatus>;
   drainPendingTransactions(): Promise<{ items: RawNativeUpiEvent[] }>;
   clearAllUpiData(): Promise<{ ok: boolean }>;
+  pickGoogleAccount(): Promise<{
+    ok: boolean;
+    cancelled?: boolean;
+    email?: string;
+    displayName?: string;
+    error?: string;
+  }>;
+  getEmailLinkStatus(): Promise<NativeEmailLinkStatus>;
+  linkEmailAccount(options: {
+    email: string;
+    host: string;
+    port: number;
+    provider: string;
+    password: string;
+  }): Promise<{
+    ok: boolean;
+    totalMessages?: number;
+    error?: string;
+    status?: NativeEmailLinkStatus;
+  }>;
+  verifyEmailConnection(): Promise<{
+    ok: boolean;
+    totalMessages?: number;
+    error?: string;
+    status?: NativeEmailLinkStatus;
+  }>;
+  unlinkEmailAccount(): Promise<{ ok: boolean; status?: NativeEmailLinkStatus }>;
+  fetchEmailTransactions(options: {
+    fromStartMs: number;
+    toEndMs: number;
+  }): Promise<{
+    ok: boolean;
+    scannedInRange?: number;
+    matchedAlerts?: number;
+    items?: RawNativeUpiEvent[];
+    error?: string;
+    status?: NativeEmailLinkStatus;
+  }>;
   addListener(
     eventName: "upiTransactionDetected",
     listenerFunc: (event: RawNativeUpiEvent) => void,
@@ -97,12 +153,15 @@ export async function getNativeUpiStatus(): Promise<NativeUpiStatus> {
     return {
       supported: false,
       permissionGranted: false,
+      listenerConnected: false,
       enabled: local.enabled,
       trackIncome: local.trackIncome,
       trackBankApps: local.trackBankApps,
       trackBankEmails: local.trackBankEmails,
       pendingCount: 0,
       enabledPackages: [],
+      installedEmailApps: [],
+      installedBankApps: [],
     };
   }
 
@@ -112,12 +171,15 @@ export async function getNativeUpiStatus(): Promise<NativeUpiStatus> {
     return {
       supported: false,
       permissionGranted: false,
+      listenerConnected: false,
       enabled: false,
       trackIncome: true,
       trackBankApps: false,
       trackBankEmails: false,
       pendingCount: 0,
       enabledPackages: [],
+      installedEmailApps: [],
+      installedBankApps: [],
     };
   }
 }
@@ -160,13 +222,68 @@ export async function clearNativeUpiData(): Promise<void> {
   }
 }
 
+// ---- Native Google Account Picker ----
+
+export async function pickNativeGoogleAccount(): Promise<{
+  ok: boolean;
+  cancelled?: boolean;
+  email?: string;
+  displayName?: string;
+  error?: string;
+}> {
+  if (!Capacitor.isNativePlatform()) {
+    return { ok: false, error: "Native Google Account picker is only available on Android." };
+  }
+  try {
+    return await UpiTracker.pickGoogleAccount();
+  } catch {
+    return { ok: false, error: "Could not open Google Account picker on this device." };
+  }
+}
+
+// ---- Native Keystore-backed IMAP Email Sync ----
+
+export async function getNativeEmailLinkStatus(): Promise<NativeEmailLinkStatus> {
+  if (!Capacitor.isNativePlatform()) return { linked: false, verified: false };
+  try {
+    return await UpiTracker.getEmailLinkStatus();
+  } catch {
+    return { linked: false, verified: false };
+  }
+}
+
+export async function linkNativeEmailAccount(options: {
+  email: string;
+  host: string;
+  port: number;
+  provider: string;
+  password: string;
+}) {
+  return UpiTracker.linkEmailAccount(options);
+}
+
+export async function verifyNativeEmailConnection() {
+  return UpiTracker.verifyEmailConnection();
+}
+
+export async function unlinkNativeEmailAccount() {
+  return UpiTracker.unlinkEmailAccount();
+}
+
+export async function fetchNativeEmailTransactions(options: {
+  fromStartMs: number;
+  toEndMs: number;
+}) {
+  return UpiTracker.fetchEmailTransactions(options);
+}
+
 export function processDetectedUpiEvent(
   event: ParsedUpiEvent | RawNativeUpiEvent,
-  options?: { sourceMode?: "live" | "paste" },
-): "saved" | "queued" | "skipped" {
+  options?: { sourceMode?: "live" | "paste" | "batch" },
+): "saved" | "queued" | "skipped" | "skipped_income" {
   const settings = getUpiSettings();
   if (event.type === "income" && !settings.trackIncome) {
-    return "skipped";
+    return options?.sourceMode === "batch" ? "skipped_income" : "skipped";
   }
 
   const appId = event.upiAppId as AlertSourceId;
@@ -223,7 +340,7 @@ export function processDetectedUpiEvent(
       upiFingerprint: event.fingerprint,
     });
     if (!inserted) return "skipped";
-    if (event.type === "expense") {
+    if (event.type === "expense" && options?.sourceMode !== "batch") {
       checkAndNotifyUpiSpendLimit(event.amount);
     }
     if (options?.sourceMode === "live") {
@@ -263,7 +380,7 @@ export async function drainNativeUpiQueue(): Promise<number> {
     let processed = 0;
     for (const item of items) {
       const outcome = processDetectedUpiEvent(item, { sourceMode: "live" });
-      if (outcome !== "skipped") processed += 1;
+      if (outcome !== "skipped" && outcome !== "skipped_income") processed += 1;
     }
     return processed;
   } catch {

@@ -15,10 +15,12 @@ import {
   getPendingUpiDrafts,
   type PendingUpiTransaction,
 } from "@/lib/upi-storage";
+import { EMAIL_SYNC_UPDATED_EVENT, getEmailSyncStatus } from "@/lib/email-sync";
 import { Transaction } from "@/lib/mock-data";
 import { formatCurrency, parseMonthKey, cn } from "@/lib/utils";
 import {
   Bell,
+  Mail,
   TrendingUp,
   TrendingDown,
   PlusCircle,
@@ -49,6 +51,7 @@ export default function Home() {
   const [swipedId, setSwipedId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<"all" | "income" | "expense">("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [emailVerified, setEmailVerified] = useState(false);
   const profile = getProfile();
   const currency = profile?.currency || "₹";
   const notificationsEnabled = profile?.notificationsEnabled ?? true;
@@ -68,15 +71,24 @@ export default function Home() {
     setPendingDrafts(getPendingUpiDrafts());
   };
 
+  const refreshEmailStatus = () => {
+    getEmailSyncStatus()
+      .then((s) => setEmailVerified(Boolean(s.linked && s.verified && !s.needsReauth)))
+      .catch(() => setEmailVerified(false));
+  };
+
   useEffect(() => {
     refreshTransactions();
     refreshDrafts();
+    refreshEmailStatus();
 
     window.addEventListener(TRANSACTIONS_UPDATED_EVENT, refreshTransactions);
     window.addEventListener(UPI_UPDATED_EVENT, refreshDrafts);
+    window.addEventListener(EMAIL_SYNC_UPDATED_EVENT, refreshEmailStatus);
     return () => {
       window.removeEventListener(TRANSACTIONS_UPDATED_EVENT, refreshTransactions);
       window.removeEventListener(UPI_UPDATED_EVENT, refreshDrafts);
+      window.removeEventListener(EMAIL_SYNC_UPDATED_EVENT, refreshEmailStatus);
     };
   }, []);
 
@@ -245,6 +257,16 @@ export default function Home() {
                 </option>
               ))}
             </select>
+            <Link
+              href="/profile?tab=sync"
+              aria-label="Email UPI Sync"
+              className="relative w-10 h-10 rounded-xl bg-card border border-border flex items-center justify-center text-foreground hover:bg-secondary/70 transition-all active:scale-95 shadow-sm"
+            >
+              <Mail className="w-4 h-4" />
+              {emailVerified && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-card" />
+              )}
+            </Link>
             <button
               type="button"
               onClick={handleBellClick}

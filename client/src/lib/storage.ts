@@ -5,6 +5,8 @@ const PROFILE_KEY = "expense_tracker_profile";
 const CATEGORIES_KEY = "expense_tracker_categories";
 export const UPI_SETTINGS_KEY = "expense_tracker_upi_settings";
 export const UPI_PENDING_KEY = "expense_tracker_upi_pending";
+export const EMAIL_SYNC_META_KEY = "expense_tracker_email_sync_meta";
+export const EMAIL_SYNC_SESSION_PASS_KEY = "expense_tracker_email_sync_session_pass";
 
 export const TRANSACTIONS_UPDATED_EVENT = "expense-buddy:transactions-updated";
 
@@ -18,6 +20,7 @@ export interface Category {
 export interface UserProfile {
   name: string;
   currency: string;
+  googleEmail?: string;
   avatarDataUrl?: string;
   notificationsEnabled?: boolean;
   monthlyBudget?: number;
@@ -54,6 +57,10 @@ export function getProfile(): UserProfile | null {
   return {
     name: parsed.name,
     currency: parsed.currency || "₹",
+    googleEmail:
+      typeof parsed.googleEmail === "string" && parsed.googleEmail.includes("@")
+        ? parsed.googleEmail
+        : undefined,
     avatarDataUrl: isSafeAvatarDataUrl(parsed.avatarDataUrl) ? parsed.avatarDataUrl : undefined,
     notificationsEnabled: parsed.notificationsEnabled ?? true,
     monthlyBudget:
@@ -85,6 +92,12 @@ export function clearUserStorage() {
   localStorage.removeItem(CATEGORIES_KEY);
   localStorage.removeItem(UPI_SETTINGS_KEY);
   localStorage.removeItem(UPI_PENDING_KEY);
+  localStorage.removeItem(EMAIL_SYNC_META_KEY);
+  try {
+    sessionStorage.removeItem(EMAIL_SYNC_SESSION_PASS_KEY);
+  } catch {
+    // ignore storage errors
+  }
   emitTransactionsUpdated();
 }
 

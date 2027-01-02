@@ -145,6 +145,14 @@ public final class UpiAppRegistry {
         return EMAIL_APPS_BY_PACKAGE.get(packageName);
     }
 
+    public static String getEmailClientDisplayName(String packageName) {
+        if ("com.google.android.gm".equals(packageName)) return "Gmail";
+        if ("com.microsoft.office.outlook".equals(packageName)) return "Outlook";
+        if ("com.samsung.android.email.provider".equals(packageName)) return "Samsung Email";
+        if ("com.yahoo.mobile.client.android.mail".equals(packageName)) return "Yahoo Mail";
+        return null;
+    }
+
     public static boolean isEmailApp(String packageName) {
         return getEmailAppByPackage(packageName) != null;
     }

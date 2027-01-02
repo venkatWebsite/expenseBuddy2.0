@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
 import { getApiBaseUrl, getGoogleAuthUrl } from "./utils";
 import { getProfile, saveProfile } from "./storage";
+import { pickNativeGoogleAccount } from "./upi-bridge";
 
 const AUTH_TOKEN_KEY = "expense_tracker_auth_token";
 export const ANDROID_AUTH_CALLBACK_PREFIX = "com.expense_buddy.app://auth/callback";
@@ -46,6 +47,8 @@ export function authFetch(path: string, init: RequestInit = {}): Promise<Respons
 
 export function getAuthErrorMessage(code: string | null): string | null {
   switch (code) {
+    case "google_picker_failed":
+      return "Could not open the Android Google account picker. Continue below with your name.";
     case "service_unavailable":
       return "Cloud Sign-In is temporarily unavailable (backend server offline). Continue below with your name — all expenses stay safely on your device.";
     case "oauth_not_configured":
@@ -62,11 +65,13 @@ export function getAuthErrorMessage(code: string | null): string | null {
   }
 }
 
-export async function checkAuthServiceAvailability(): Promise<
+export async function checkAuthServiceAvailability(
+  timeoutMs = 5000,
+): Promise<
   { available: true } | { available: false; reason: "service_unavailable" | "oauth_not_configured" }
 > {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/health`, {
       method: "GET",
@@ -94,21 +99,49 @@ export async function checkAuthServiceAvailability(): Promise<
   }
 }
 
-export async function startGoogleSignIn(): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function startGoogleSignIn(): Promise<
+  | { ok: true; completed: boolean; email?: string; displayName?: string }
+  | { ok: false; cancelled?: boolean; error?: string }
+> {
+  if (Capacitor.isNativePlatform()) {
+    const hasCustomBackend = Boolean(import.meta.env.VITE_API_BASE_URL);
+    if (hasCustomBackend) {
+      const health = await checkAuthServiceAvailability(2500);
+      if (health.available) {
+        const baseAuthUrl = getGoogleAuthUrl();
+        const sep = baseAuthUrl.includes("?") ? "&" : "?";
+        const nativeUrl = `${baseAuthUrl}${sep}platform=android`;
+        await Browser.open({ url: nativeUrl, presentationStyle: "popover" });
+        return { ok: true, completed: false };
+      }
+    }
+
+    const picked = await pickNativeGoogleAccount();
+    if (picked.ok && picked.email) {
+      const existing = getProfile();
+      const displayName = existing?.name?.trim() || picked.displayName || "User";
+      saveProfile({
+        ...existing,
+        name: displayName,
+        googleEmail: picked.email,
+        currency: existing?.currency || "₹",
+        notificationsEnabled: existing?.notificationsEnabled ?? true,
+      });
+      return { ok: true, completed: true, email: picked.email, displayName };
+    }
+    if (picked.cancelled) {
+      return { ok: false, cancelled: true };
+    }
+    return { ok: false, error: picked.error || "google_picker_failed" };
+  }
+
   const health = await checkAuthServiceAvailability();
   if (!health.available) {
     return { ok: false, error: health.reason };
   }
 
-  const baseAuthUrl = getGoogleAuthUrl();
-  if (Capacitor.isNativePlatform()) {
-    const sep = baseAuthUrl.includes("?") ? "&" : "?";
-    const nativeUrl = `${baseAuthUrl}${sep}platform=android`;
-    await Browser.open({ url: nativeUrl, presentationStyle: "popover" });
-    return { ok: true };
-  }
-  window.location.href = baseAuthUrl;
-  return { ok: true };
+  window.location.href = getGoogleAuthUrl();
+  return { ok: true, completed: false };
 }
 
 export async function handleAndroidAuthCallback(

@@ -16,6 +16,13 @@ import { generateId } from "./utils";
 
 export const UPI_UPDATED_EVENT = "expense-buddy:upi-updated";
 const CROSS_SOURCE_WINDOW_MS = 120_000;
+const EMAIL_CROSS_SOURCE_WINDOW_MS = 300_000;
+
+function getCrossSourceWindowMs(sourceA?: string, sourceB?: string): number {
+  return sourceA === "bank_email" || sourceB === "bank_email"
+    ? EMAIL_CROSS_SOURCE_WINDOW_MS
+    : CROSS_SOURCE_WINDOW_MS;
+}
 
 export interface UpiSettings {
   enabled: boolean;
@@ -131,19 +138,19 @@ export function hasCrossSourceDuplicate(candidate: {
   crossSourceKey?: string;
 }): boolean {
   const crossKey = candidate.crossSourceKey || `${candidate.type}|${candidate.amount.toFixed(2)}`;
+  const candKind = candidate.sourceKind || (candidate.upiAppId === "bank_email" ? "bank_email" : candidate.upiAppId === "bank_app" ? "bank_app" : "upi_app");
 
   const existingDrafts = getPendingUpiDrafts();
   for (const d of existingDrafts) {
     const dCross = d.crossSourceKey || `${d.type}|${d.amount.toFixed(2)}`;
     const dTime = new Date(d.date).getTime();
-    const diffSource =
-      Boolean(candidate.sourceKind && d.sourceKind && candidate.sourceKind !== d.sourceKind) ||
-      d.upiAppId !== candidate.upiAppId;
+    const dKind = d.sourceKind || (d.upiAppId === "bank_email" ? "bank_email" : d.upiAppId === "bank_app" ? "bank_app" : "upi_app");
+    const diffSource = dKind !== candKind || d.upiAppId !== candidate.upiAppId;
     if (
       diffSource &&
       dCross === crossKey &&
       Number.isFinite(dTime) &&
-      Math.abs(candidate.timestamp - dTime) <= CROSS_SOURCE_WINDOW_MS
+      Math.abs(candidate.timestamp - dTime) <= getCrossSourceWindowMs(candKind, dKind)
     ) {
       return true;
     }
@@ -154,12 +161,13 @@ export function hasCrossSourceDuplicate(candidate: {
     if (t.source !== "upi") continue;
     const tCross = `${t.type}|${t.amount.toFixed(2)}`;
     const tTime = new Date(t.date).getTime();
+    const tKind = t.upiAppId === "bank_email" ? "bank_email" : t.upiAppId === "bank_app" ? "bank_app" : "upi_app";
     const diffSource = t.upiAppId !== candidate.upiAppId;
     if (
       diffSource &&
       tCross === crossKey &&
       Number.isFinite(tTime) &&
-      Math.abs(candidate.timestamp - tTime) <= CROSS_SOURCE_WINDOW_MS
+      Math.abs(candidate.timestamp - tTime) <= getCrossSourceWindowMs(candKind, tKind)
     ) {
       return true;
     }
