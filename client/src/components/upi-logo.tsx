@@ -303,6 +303,40 @@ export default function UpiLogo({ appId, size = 28, className }: UpiLogoProps) {
         </svg>
       );
 
+    case "bank_sms_alert":
+      return (
+        <svg
+          width={s}
+          height={s}
+          viewBox="0 0 32 32"
+          fill="none"
+          aria-label="Bank SMS logo"
+          className={cn("shrink-0 rounded-lg", className)}
+        >
+          <rect width="32" height="32" rx="8" fill="#4338CA" />
+          <path
+            d="M7 10.5A2.5 2.5 0 0 1 9.5 8h13A2.5 2.5 0 0 1 25 10.5v8A2.5 2.5 0 0 1 22.5 21H14l-4.5 3.5V21H9.5A2.5 2.5 0 0 1 7 18.5v-8Z"
+            stroke="#FFFFFF"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M11 13h10M11 16.5h6.5"
+            stroke="#C7D2FE"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+          <circle cx="24" cy="22.5" r="4.5" fill="#10B981" stroke="#FFFFFF" strokeWidth="1.2" />
+          <path
+            d="M22.2 22.5l1.2 1.2 2.4-2.4"
+            stroke="#FFFFFF"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+
     default:
       return (
         <svg

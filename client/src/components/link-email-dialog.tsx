@@ -136,12 +136,27 @@ export default function LinkEmailDialog({
           </button>
 
           {!isNative && (
-            <div className="rounded-2xl bg-secondary/55 border border-border/60 p-3 flex items-start gap-2.5 text-[11px] text-muted-foreground leading-relaxed">
-              <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-              <span>
-                On the web preview, Google Gmail SSO is unavailable because it runs directly inside
-                the Android app via Google Play Services (zero passwords, zero backend storage).
-              </span>
+            <div className="rounded-2xl bg-secondary/55 border border-border/60 p-3 space-y-2.5 text-[11px] text-muted-foreground leading-relaxed">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                <span>
+                  On the web preview, Google Gmail SSO is unavailable because it runs directly inside
+                  the Android app via Google Play Services (zero passwords, zero backend storage).
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  window.setTimeout(() => {
+                    const el = document.getElementById("local-live-tester");
+                    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }, 150);
+                }}
+                className="w-full py-2 px-3 rounded-xl bg-primary/12 hover:bg-primary/20 border border-primary/25 text-primary text-[11px] font-bold transition-colors"
+              >
+                Open Local Sync Simulator (Test ₹100–₹500 Emails)
+              </button>
             </div>
           )}
 

@@ -12,9 +12,11 @@ import java.util.Set;
  * 2) 14 major Indian banking apps (strictly opt-in fallback for RBI <= ₹500 rules).
  * 3) 4 major email clients (strictly opt-in, bank-sender filtered in memory only; personal emails
  *    are dropped immediately without storage or logging).
+ * 4) 8 official Android system SMS apps (strictly opt-in via NotificationListenerService ONLY —
+ *    zero READ_SMS/RECEIVE_SMS permission; gated in RAM by verified DLT bank sender IDs, dropping
+ *    personal texts, phone numbers, -P promo senders, and OTPs immediately).
  *
- * SMS and personal chat apps are intentionally excluded to comply with Google Play policy and
- * protect user privacy.
+ * Personal chat apps (WhatsApp, Telegram, etc.) are intentionally excluded.
  */
 public final class UpiAppRegistry {
 
@@ -22,7 +24,7 @@ public final class UpiAppRegistry {
         public final String id;
         public final String label;
         public final String packageName;
-        public final String sourceKind; // "upi_app", "bank_app", or "bank_email"
+        public final String sourceKind; // "upi_app", "bank_app", "bank_email", or "bank_sms_alert"
 
         public UpiAppInfo(String id, String label, String packageName) {
             this(id, label, packageName, "upi_app");
@@ -42,6 +44,7 @@ public final class UpiAppRegistry {
     private static final Set<String> DEFAULT_PACKAGES;
     private static final Map<String, UpiAppInfo> BANK_APPS_BY_PACKAGE;
     private static final Map<String, UpiAppInfo> EMAIL_APPS_BY_PACKAGE;
+    private static final Map<String, UpiAppInfo> SMS_APPS_BY_PACKAGE;
 
     static {
         Map<String, UpiAppInfo> upi = new LinkedHashMap<>();
@@ -97,6 +100,17 @@ public final class UpiAppRegistry {
         registerEmail(email, "com.samsung.android.email.provider");
         registerEmail(email, "com.yahoo.mobile.client.android.mail");
         EMAIL_APPS_BY_PACKAGE = Collections.unmodifiableMap(email);
+
+        Map<String, UpiAppInfo> sms = new LinkedHashMap<>();
+        registerSms(sms, "com.google.android.apps.messaging");
+        registerSms(sms, "com.samsung.android.messaging");
+        registerSms(sms, "com.android.mms");
+        registerSms(sms, "com.oneplus.mms");
+        registerSms(sms, "com.miui.mms");
+        registerSms(sms, "com.oplus.mms");
+        registerSms(sms, "com.coloros.mms");
+        registerSms(sms, "com.vivo.message");
+        SMS_APPS_BY_PACKAGE = Collections.unmodifiableMap(sms);
     }
 
     private static void registerUpi(Map<String, UpiAppInfo> map, String id, String label, String pkg) {
@@ -109,6 +123,10 @@ public final class UpiAppRegistry {
 
     private static void registerEmail(Map<String, UpiAppInfo> map, String pkg) {
         map.put(pkg, new UpiAppInfo("bank_email", "Bank Email", pkg, "bank_email"));
+    }
+
+    private static void registerSms(Map<String, UpiAppInfo> map, String pkg) {
+        map.put(pkg, new UpiAppInfo("bank_sms_alert", "Bank SMS", pkg, "bank_sms_alert"));
     }
 
     private UpiAppRegistry() {}
@@ -164,12 +182,39 @@ public final class UpiAppRegistry {
         return EMAIL_APPS_BY_PACKAGE;
     }
 
+    public static UpiAppInfo getSmsAppByPackage(String packageName) {
+        if (packageName == null) return null;
+        return SMS_APPS_BY_PACKAGE.get(packageName);
+    }
+
+    public static boolean isSmsApp(String packageName) {
+        return getSmsAppByPackage(packageName) != null;
+    }
+
+    public static Map<String, UpiAppInfo> getAllSmsApps() {
+        return SMS_APPS_BY_PACKAGE;
+    }
+
+    public static String getSmsAppDisplayName(String packageName) {
+        if ("com.google.android.apps.messaging".equals(packageName)) return "Google Messages";
+        if ("com.samsung.android.messaging".equals(packageName)) return "Samsung Messages";
+        if ("com.android.mms".equals(packageName)) return "Messages";
+        if ("com.oneplus.mms".equals(packageName)) return "OnePlus Messages";
+        if ("com.miui.mms".equals(packageName)) return "Xiaomi Messages";
+        if ("com.oplus.mms".equals(packageName)) return "OPPO Messages";
+        if ("com.coloros.mms".equals(packageName)) return "ColorOS Messages";
+        if ("com.vivo.message".equals(packageName)) return "Vivo Messages";
+        return null;
+    }
+
     public static UpiAppInfo getAnyByPackage(String packageName) {
         if (packageName == null) return null;
         UpiAppInfo upi = BY_PACKAGE.get(packageName);
         if (upi != null) return upi;
         UpiAppInfo bank = BANK_APPS_BY_PACKAGE.get(packageName);
         if (bank != null) return bank;
-        return EMAIL_APPS_BY_PACKAGE.get(packageName);
+        UpiAppInfo email = EMAIL_APPS_BY_PACKAGE.get(packageName);
+        if (email != null) return email;
+        return SMS_APPS_BY_PACKAGE.get(packageName);
     }
 }

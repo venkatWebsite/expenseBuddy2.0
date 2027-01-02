@@ -20,18 +20,22 @@ public final class UpiStore {
     private static final String KEY_TRACK_INCOME = "track_income";
     private static final String KEY_TRACK_BANK_APPS = "track_bank_apps";
     private static final String KEY_TRACK_BANK_EMAILS = "track_bank_emails";
+    private static final String KEY_TRACK_BANK_SMS = "track_bank_sms";
     private static final String KEY_ENABLED_PACKAGES = "enabled_packages";
     private static final String KEY_PENDING_QUEUE = "pending_queue";
     private static final String KEY_RECENT_FINGERPRINTS = "recent_fingerprints";
     private static final String KEY_LAST_ALERT_AT = "last_alert_at";
     private static final String KEY_LAST_SEEN_AT = "last_seen_at";
     private static final String KEY_LAST_SEEN_APP = "last_seen_app";
+    private static final String KEY_LAST_DIAG_STATUS = "last_diag_status";
+    private static final String KEY_LAST_DIAG_SOURCE = "last_diag_source";
+    private static final String KEY_LAST_DIAG_AT = "last_diag_at";
 
     private static final int MAX_QUEUE_SIZE = 100;
     private static final int MAX_FINGERPRINTS = 100;
-    private static final long FINGERPRINT_TTL_MS = 10 * 60 * 1000L; // 10 minutes
+    private static final long FINGERPRINT_TTL_MS = 15 * 60 * 1000L; // 15 minutes
     private static final long CROSS_SOURCE_WINDOW_MS = 2 * 60 * 1000L; // 2 minutes
-    private static final long EMAIL_CROSS_SOURCE_WINDOW_MS = 5 * 60 * 1000L; // 5 minutes
+    private static final long EMAIL_CROSS_SOURCE_WINDOW_MS = 10 * 60 * 1000L; // 10 minutes
 
     private UpiStore() {}
 
@@ -66,6 +70,26 @@ public final class UpiStore {
                 .putLong(KEY_LAST_SEEN_AT, ts)
                 .putString(KEY_LAST_SEEN_APP, appLabel == null ? "" : appLabel)
                 .apply();
+    }
+
+    public static synchronized void recordLastDiag(Context context, String status, String sourceLabel, long ts) {
+        prefs(context).edit()
+                .putString(KEY_LAST_DIAG_STATUS, status == null ? "" : status)
+                .putString(KEY_LAST_DIAG_SOURCE, sourceLabel == null ? "" : sourceLabel)
+                .putLong(KEY_LAST_DIAG_AT, ts)
+                .apply();
+    }
+
+    public static synchronized String getLastDiagStatus(Context context) {
+        return prefs(context).getString(KEY_LAST_DIAG_STATUS, "");
+    }
+
+    public static synchronized String getLastDiagSource(Context context) {
+        return prefs(context).getString(KEY_LAST_DIAG_SOURCE, "");
+    }
+
+    public static synchronized long getLastDiagAt(Context context) {
+        return prefs(context).getLong(KEY_LAST_DIAG_AT, 0L);
     }
 
     public static synchronized boolean isEnabled(Context context) {
@@ -104,6 +128,14 @@ public final class UpiStore {
         prefs(context).edit().putBoolean(KEY_TRACK_BANK_EMAILS, enabled).apply();
     }
 
+    public static synchronized boolean isTrackBankSms(Context context) {
+        return prefs(context).getBoolean(KEY_TRACK_BANK_SMS, false);
+    }
+
+    public static synchronized void setTrackBankSms(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_TRACK_BANK_SMS, enabled).apply();
+    }
+
     public static synchronized Set<String> getEnabledPackages(Context context) {
         Set<String> stored = prefs(context).getStringSet(KEY_ENABLED_PACKAGES, null);
         if (stored == null) {
@@ -139,6 +171,9 @@ public final class UpiStore {
         }
         if (UpiAppRegistry.isEmailApp(packageName)) {
             return isTrackBankEmails(context);
+        }
+        if (UpiAppRegistry.isSmsApp(packageName)) {
+            return isTrackBankSms(context);
         }
         return false;
     }

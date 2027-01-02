@@ -313,4 +313,82 @@ public class UpiNotificationParserTest {
         assertEquals("RAHUL SHARMA", hdfcFooter.merchant);
         assertEquals("HDFC Bank Email", hdfcFooter.upiAppLabel);
     }
+
+    @Test
+    public void parsesVerifiedBankSmsAlertsAndRejectsUnsafeSenders() {
+        String gMsg = "com.google.android.apps.messaging";
+        String sMsg = "com.samsung.android.messaging";
+        assertTrue(UpiAppRegistry.isSmsApp(gMsg));
+        assertTrue(UpiAppRegistry.isSmsApp(sMsg));
+        assertFalse(UpiAppRegistry.isAllowlisted(gMsg));
+        assertFalse(UpiAppRegistry.isSmsApp("com.whatsapp"));
+
+        UpiNotificationParser.ParsedUpiNotification sbiDebit =
+                UpiNotificationParser.parse(
+                        gMsg,
+                        "AD-SBIUPI-S",
+                        "Dear UPI user A/C X6299 debited by 500.00 on date 02Jan27 trf to RAHUL SHARMA Refno 700123456789",
+                        1_700_000_000_000L);
+        assertNotNull(sbiDebit);
+        assertEquals(500.0, sbiDebit.amount, 0.001);
+        assertEquals("expense", sbiDebit.type);
+        assertEquals("RAHUL SHARMA", sbiDebit.merchant);
+        assertEquals("person", sbiDebit.partyType);
+        assertEquals("SBI SMS", sbiDebit.upiAppLabel);
+        assertEquals("bank_sms_alert", sbiDebit.sourceKind);
+
+        UpiNotificationParser.ParsedUpiNotification sbiCredit =
+                UpiNotificationParser.parse(
+                        sMsg,
+                        "VM-SBIINB",
+                        "Dear SBI User, your A/c X6299-credited by 500.0 on 02Jan27 transfer from PRIYA VERMA",
+                        1_700_000_000_000L);
+        assertNotNull(sbiCredit);
+        assertEquals(500.0, sbiCredit.amount, 0.001);
+        assertEquals("income", sbiCredit.type);
+        assertEquals("PRIYA VERMA", sbiCredit.merchant);
+
+        UpiNotificationParser.ParsedUpiNotification iciciDebit =
+                UpiNotificationParser.parse(
+                        gMsg,
+                        "JD-ICICIB-S",
+                        "ICICI Bank Acct XX123 debited for Rs 500.00 on 02-Jan-27; RAHUL SHARMA credited. UPI:700123456789.",
+                        1_700_000_000_000L);
+        assertNotNull(iciciDebit);
+        assertEquals(500.0, iciciDebit.amount, 0.001);
+        assertEquals("expense", iciciDebit.type);
+        assertEquals("RAHUL SHARMA", iciciDebit.merchant);
+        assertEquals("ICICI Bank SMS", iciciDebit.upiAppLabel);
+
+        UpiNotificationParser.ParsedUpiNotification hdfcSms =
+                UpiNotificationParser.parse(
+                        gMsg,
+                        "VK-HDFCBK-S",
+                        "Sent Rs.500.00 From HDFC Bank A/C *1234 To RAHUL SHARMA On 02/01/27 Ref 700123456789 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+                        1_700_000_000_000L);
+        assertNotNull(hdfcSms);
+        assertEquals(500.0, hdfcSms.amount, 0.001);
+        assertEquals("expense", hdfcSms.type);
+        assertEquals("RAHUL SHARMA", hdfcSms.merchant);
+        assertEquals("HDFC Bank SMS", hdfcSms.upiAppLabel);
+
+        UpiNotificationParser.ParsedUpiNotification canaraSms =
+                UpiNotificationParser.parse(
+                        gMsg,
+                        "AX-CANBNK-S",
+                        "Rs.120.00 debited from A/C XX9988 to CHAI POINT on 02-01-27 Ref 700123456700. Avail.bal Rs.14,500.00",
+                        1_700_000_000_000L);
+        assertNotNull(canaraSms);
+        assertEquals(120.0, canaraSms.amount, 0.001);
+        assertEquals("CHAI POINT", canaraSms.merchant);
+        assertEquals("Canara Bank SMS", canaraSms.upiAppLabel);
+
+        // Strict rejections
+        assertNull(UpiNotificationParser.parse(gMsg, "+91 98765 43210", "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul", 1000L));
+        assertNull(UpiNotificationParser.parse(gMsg, "Rahul Sharma", "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul", 1000L));
+        assertNull(UpiNotificationParser.parse(gMsg, "AD-HDFCBK-P", "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul", 1000L));
+        assertNull(UpiNotificationParser.parse(gMsg, "AD-HDFCBK-S", "Your OTP for Rs.500 is 654321", 1000L));
+        assertNull(UpiNotificationParser.parse(gMsg, "", "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul", 1000L));
+        assertNull(UpiNotificationParser.parse("com.whatsapp", "AD-HDFCBK-S", "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul", 1000L));
+    }
 }

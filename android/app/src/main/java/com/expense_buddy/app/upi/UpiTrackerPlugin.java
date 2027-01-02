@@ -68,6 +68,13 @@ public class UpiTrackerPlugin extends Plugin {
         gmailAuthLauncher = getBridge().registerForActivityResult(
                 new ActivityResultContracts.StartIntentSenderForResult(),
                 this::handleGmailAuthResolutionResult);
+        Context ctx = getContext();
+        if (ctx != null
+                && isNotificationAccessGranted(ctx)
+                && UpiStore.isEnabled(ctx)
+                && !UpiNotificationListenerService.isListenerConnected()) {
+            UpiNotificationListenerService.requestServiceRebind(ctx);
+        }
     }
 
     @Override
@@ -152,6 +159,20 @@ public class UpiTrackerPlugin extends Plugin {
         return arr;
     }
 
+    private JSArray getInstalledSmsApps(Context context) {
+        PackageManager pm = context.getPackageManager();
+        Set<String> found = new LinkedHashSet<>();
+        for (String pkg : UpiAppRegistry.getAllSmsApps().keySet()) {
+            if (isPackageInstalled(pm, pkg)) {
+                String label = UpiAppRegistry.getSmsAppDisplayName(pkg);
+                if (label != null) found.add(label);
+            }
+        }
+        JSArray arr = new JSArray();
+        for (String label : found) arr.put(label);
+        return arr;
+    }
+
     private static long optEpochMs(PluginCall call, String key, long fallback) {
         Object raw = call.getData().opt(key);
         if (raw instanceof Number) {
@@ -207,6 +228,7 @@ public class UpiTrackerPlugin extends Plugin {
         result.put("trackIncome", UpiStore.isTrackIncome(context));
         result.put("trackBankApps", UpiStore.isTrackBankApps(context));
         result.put("trackBankEmails", UpiStore.isTrackBankEmails(context));
+        result.put("trackBankSms", UpiStore.isTrackBankSms(context));
         result.put("pendingCount", UpiStore.getPendingCount(context));
         long lastAlertAt = UpiStore.getLastAlertAt(context);
         if (lastAlertAt > 0L) result.put("lastAlertAt", lastAlertAt);
@@ -214,6 +236,12 @@ public class UpiTrackerPlugin extends Plugin {
         if (lastSeenAt > 0L) result.put("lastSeenAt", lastSeenAt);
         String lastSeenApp = UpiStore.getLastSeenApp(context);
         if (lastSeenApp != null && !lastSeenApp.isEmpty()) result.put("lastSeenApp", lastSeenApp);
+        String lastDiagStatus = UpiStore.getLastDiagStatus(context);
+        if (lastDiagStatus != null && !lastDiagStatus.isEmpty()) result.put("lastDiagStatus", lastDiagStatus);
+        String lastDiagSource = UpiStore.getLastDiagSource(context);
+        if (lastDiagSource != null && !lastDiagSource.isEmpty()) result.put("lastDiagSource", lastDiagSource);
+        long lastDiagAt = UpiStore.getLastDiagAt(context);
+        if (lastDiagAt > 0L) result.put("lastDiagAt", lastDiagAt);
 
         JSArray packages = new JSArray();
         for (String pkg : UpiStore.getEnabledPackages(context)) {
@@ -222,6 +250,7 @@ public class UpiTrackerPlugin extends Plugin {
         result.put("enabledPackages", packages);
         result.put("installedEmailApps", getInstalledEmailApps(context));
         result.put("installedBankApps", getInstalledBankApps(context));
+        result.put("installedSmsApps", getInstalledSmsApps(context));
         result.put("emailLink", emailStatusJs(context));
         return result;
     }
@@ -321,6 +350,10 @@ public class UpiTrackerPlugin extends Plugin {
         if (trackBankEmails != null) {
             UpiStore.setTrackBankEmails(context, trackBankEmails);
         }
+        Boolean trackBankSms = call.getBoolean("trackBankSms");
+        if (trackBankSms != null) {
+            UpiStore.setTrackBankSms(context, trackBankSms);
+        }
         JSArray packagesArg = call.getArray("enabledPackages");
         if (packagesArg != null) {
             Set<String> allowed = new HashSet<>();
@@ -331,6 +364,12 @@ public class UpiTrackerPlugin extends Plugin {
                 }
             }
             UpiStore.setEnabledPackages(context, allowed);
+        }
+        if (UpiStore.isEnabled(context) && isNotificationAccessGranted(context)) {
+            if (!UpiNotificationListenerService.isListenerConnected()) {
+                UpiNotificationListenerService.requestServiceRebind(context);
+            }
+            UpiNotificationListenerService.scanActiveNotifications(context);
         }
         call.resolve(buildStatusJs(context));
     }

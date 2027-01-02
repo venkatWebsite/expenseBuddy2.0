@@ -16,7 +16,7 @@ import { generateId } from "./utils";
 
 export const UPI_UPDATED_EVENT = "expense-buddy:upi-updated";
 const CROSS_SOURCE_WINDOW_MS = 120_000;
-const EMAIL_CROSS_SOURCE_WINDOW_MS = 300_000;
+const EMAIL_CROSS_SOURCE_WINDOW_MS = 600_000;
 
 function getCrossSourceWindowMs(sourceA?: string, sourceB?: string): number {
   return sourceA === "bank_email" || sourceB === "bank_email"
@@ -28,10 +28,12 @@ export interface UpiSettings {
   enabled: boolean;
   autoSave: boolean;
   trackIncome: boolean;
+  trackBankSms: boolean;
   trackBankApps: boolean;
   trackBankEmails: boolean;
   enabledAppIds: UpiAppId[];
   consentAcceptedAt?: string;
+  settingsVersion?: number;
 }
 
 export interface PendingUpiTransaction {
@@ -55,11 +57,13 @@ export const DEFAULT_ENABLED_UPI_APP_IDS: UpiAppId[] = ["google_pay", "phonepe",
 
 export const DEFAULT_UPI_SETTINGS: UpiSettings = {
   enabled: false,
-  autoSave: false, // Review Inbox by default
+  autoSave: true, // Auto-Save by default so Balance & Recent History update live
   trackIncome: true,
-  trackBankApps: false, // Strictly opt-in fallback
-  trackBankEmails: false, // Strictly opt-in RBI <= ₹500 fallback
+  trackBankSms: false, // Enabled on consent opt-in (zero READ_SMS, DLT verified)
+  trackBankApps: false, // Enabled on consent opt-in
+  trackBankEmails: false, // Enabled on consent opt-in (RBI <= ₹500 fallback)
   enabledAppIds: [...DEFAULT_ENABLED_UPI_APP_IDS],
+  settingsVersion: 2,
 };
 
 const ALL_VALID_APP_IDS = new Set<UpiAppId>(UPI_APPS.map((a) => a.id));
@@ -94,20 +98,51 @@ export function getUpiSettings(): UpiSettings {
     ? parsed.enabledAppIds.filter((id): id is UpiAppId => ALL_VALID_APP_IDS.has(id as UpiAppId))
     : [...DEFAULT_ENABLED_UPI_APP_IDS];
 
-  return {
+  const base: UpiSettings = {
     enabled: Boolean(parsed.enabled),
-    autoSave: Boolean(parsed.autoSave),
+    autoSave: parsed.autoSave ?? true,
     trackIncome: parsed.trackIncome ?? true,
+    trackBankSms: Boolean(parsed.trackBankSms),
     trackBankApps: Boolean(parsed.trackBankApps),
     trackBankEmails: Boolean(parsed.trackBankEmails),
     enabledAppIds: validIds,
     consentAcceptedAt:
       typeof parsed.consentAcceptedAt === "string" ? parsed.consentAcceptedAt : undefined,
+    settingsVersion: typeof parsed.settingsVersion === "number" ? parsed.settingsVersion : 1,
   };
+
+  if ((base.settingsVersion ?? 1) < 2) {
+    const migrated: UpiSettings =
+      base.enabled || Boolean(base.consentAcceptedAt)
+        ? {
+            ...base,
+            trackBankSms: true,
+            trackBankApps: true,
+            trackBankEmails: true,
+            autoSave: true,
+            settingsVersion: 2,
+          }
+        : {
+            ...base,
+            autoSave: true,
+            settingsVersion: 2,
+          };
+    try {
+      localStorage.setItem(UPI_SETTINGS_KEY, JSON.stringify(migrated));
+    } catch {
+      // ignore storage errors
+    }
+    return migrated;
+  }
+
+  return base;
 }
 
 export function saveUpiSettings(settings: UpiSettings) {
-  localStorage.setItem(UPI_SETTINGS_KEY, JSON.stringify(settings));
+  localStorage.setItem(
+    UPI_SETTINGS_KEY,
+    JSON.stringify({ ...settings, settingsVersion: 2 }),
+  );
   emitUpiUpdated();
 }
 
@@ -129,6 +164,14 @@ function savePendingDrafts(drafts: PendingUpiTransaction[]) {
   emitUpiUpdated();
 }
 
+function inferSourceKind(upiAppId?: string, explicit?: AlertSourceKind): AlertSourceKind {
+  if (explicit) return explicit;
+  if (upiAppId === "bank_email") return "bank_email";
+  if (upiAppId === "bank_app") return "bank_app";
+  if (upiAppId === "bank_sms_alert") return "bank_sms_alert";
+  return "upi_app";
+}
+
 export function hasCrossSourceDuplicate(candidate: {
   type: "expense" | "income";
   amount: number;
@@ -138,13 +181,13 @@ export function hasCrossSourceDuplicate(candidate: {
   crossSourceKey?: string;
 }): boolean {
   const crossKey = candidate.crossSourceKey || `${candidate.type}|${candidate.amount.toFixed(2)}`;
-  const candKind = candidate.sourceKind || (candidate.upiAppId === "bank_email" ? "bank_email" : candidate.upiAppId === "bank_app" ? "bank_app" : "upi_app");
+  const candKind = inferSourceKind(candidate.upiAppId, candidate.sourceKind);
 
   const existingDrafts = getPendingUpiDrafts();
   for (const d of existingDrafts) {
     const dCross = d.crossSourceKey || `${d.type}|${d.amount.toFixed(2)}`;
     const dTime = new Date(d.date).getTime();
-    const dKind = d.sourceKind || (d.upiAppId === "bank_email" ? "bank_email" : d.upiAppId === "bank_app" ? "bank_app" : "upi_app");
+    const dKind = inferSourceKind(d.upiAppId, d.sourceKind);
     const diffSource = dKind !== candKind || d.upiAppId !== candidate.upiAppId;
     if (
       diffSource &&
@@ -161,8 +204,8 @@ export function hasCrossSourceDuplicate(candidate: {
     if (t.source !== "upi") continue;
     const tCross = `${t.type}|${t.amount.toFixed(2)}`;
     const tTime = new Date(t.date).getTime();
-    const tKind = t.upiAppId === "bank_email" ? "bank_email" : t.upiAppId === "bank_app" ? "bank_app" : "upi_app";
-    const diffSource = t.upiAppId !== candidate.upiAppId;
+    const tKind = inferSourceKind(t.upiAppId);
+    const diffSource = tKind !== candKind || t.upiAppId !== candidate.upiAppId;
     if (
       diffSource &&
       tCross === crossKey &&

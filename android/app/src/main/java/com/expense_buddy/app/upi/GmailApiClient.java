@@ -122,6 +122,7 @@ public final class GmailApiClient {
         long toSec = Math.max(fromSec + 3600L, (toEndMs / 1000L) + 3600L);
         return "after:" + fromSec + " before:" + toSec
                 + " (UPI OR debited OR credited OR paid OR sent OR transfer OR transaction"
+                + " OR txn OR debit OR credit OR Rs OR INR OR Bank OR BHIM"
                 + " OR InstaAlert OR \"Google Pay\" OR PhonePe OR Paytm OR HDFC OR ICICI"
                 + " OR SBI OR Axis OR Kotak OR IDFC OR IndusInd OR Canara OR Baroda OR PNB"
                 + " OR Federal OR \"YES Bank\" OR \"AU Bank\" OR RBL OR CRED OR AmazonPay)";
@@ -193,15 +194,12 @@ public final class GmailApiClient {
             collectPayloadText(payload, plain, html);
         }
         String plainStr = plain.toString().trim();
-        if (plainStr.length() >= 12) {
+        if (!plainStr.isEmpty() && EmailMimeExtractor.hasPaymentSignal(plainStr)) {
             return plainStr;
         }
         String htmlStr = EmailMimeExtractor.stripHtml(html.toString()).trim();
-        if (!plainStr.isEmpty() && !htmlStr.isEmpty()) {
-            return plainStr + " " + htmlStr;
-        }
         if (!htmlStr.isEmpty()) {
-            return htmlStr;
+            return plainStr.isEmpty() ? htmlStr : (plainStr + " " + htmlStr).trim();
         }
         if (!plainStr.isEmpty()) {
             return plainStr;

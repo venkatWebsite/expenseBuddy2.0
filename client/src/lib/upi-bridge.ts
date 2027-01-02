@@ -46,15 +46,20 @@ export interface NativeUpiStatus {
   batteryOptimizationIgnored?: boolean;
   enabled: boolean;
   trackIncome: boolean;
+  trackBankSms: boolean;
   trackBankApps: boolean;
   trackBankEmails: boolean;
   pendingCount: number;
   lastAlertAt?: number;
   lastSeenAt?: number;
   lastSeenApp?: string;
+  lastDiagStatus?: string;
+  lastDiagSource?: string;
+  lastDiagAt?: number;
   enabledPackages: string[];
   installedEmailApps: string[];
   installedBankApps: string[];
+  installedSmsApps: string[];
   emailLink?: NativeEmailLinkStatus;
 }
 
@@ -85,6 +90,7 @@ interface UpiTrackerNativePlugin {
   setConfig(options: {
     enabled?: boolean;
     trackIncome?: boolean;
+    trackBankSms?: boolean;
     trackBankApps?: boolean;
     trackBankEmails?: boolean;
     enabledPackages?: string[];
@@ -176,12 +182,14 @@ export async function getNativeUpiStatus(): Promise<NativeUpiStatus> {
       listenerConnected: false,
       enabled: local.enabled,
       trackIncome: local.trackIncome,
+      trackBankSms: local.trackBankSms,
       trackBankApps: local.trackBankApps,
       trackBankEmails: local.trackBankEmails,
       pendingCount: 0,
       enabledPackages: [],
       installedEmailApps: [],
       installedBankApps: [],
+      installedSmsApps: [],
     };
   }
 
@@ -194,12 +202,14 @@ export async function getNativeUpiStatus(): Promise<NativeUpiStatus> {
       listenerConnected: false,
       enabled: false,
       trackIncome: true,
+      trackBankSms: false,
       trackBankApps: false,
       trackBankEmails: false,
       pendingCount: 0,
       enabledPackages: [],
       installedEmailApps: [],
       installedBankApps: [],
+      installedSmsApps: [],
     };
   }
 }
@@ -234,6 +244,7 @@ export async function syncNativeUpiConfig(settings: UpiSettings): Promise<Native
     return await UpiTracker.setConfig({
       enabled: settings.enabled,
       trackIncome: settings.trackIncome,
+      trackBankSms: settings.trackBankSms,
       trackBankApps: settings.trackBankApps,
       trackBankEmails: settings.trackBankEmails,
       enabledPackages,
@@ -344,12 +355,20 @@ export function processDetectedUpiEvent(
     event.upiAppLabel ||
     (appId === "bank_email"
       ? "Bank Email"
-      : appId === "bank_app"
-        ? "Bank App"
-        : UPI_APP_BY_ID[appId as UpiAppId]?.label || "UPI");
+      : appId === "bank_sms_alert"
+        ? "Bank SMS"
+        : appId === "bank_app"
+          ? "Bank App"
+          : UPI_APP_BY_ID[appId as UpiAppId]?.label || "UPI");
   const sourceKind: AlertSourceKind =
     event.sourceKind ||
-    (appId === "bank_email" ? "bank_email" : appId === "bank_app" ? "bank_app" : "upi_app");
+    (appId === "bank_email"
+      ? "bank_email"
+      : appId === "bank_sms_alert"
+        ? "bank_sms_alert"
+        : appId === "bank_app"
+          ? "bank_app"
+          : "upi_app");
   const partyType = event.partyType === "merchant" ? "merchant" : "person";
   const suggestion = suggestCategoryForUpi(
     event.merchant,

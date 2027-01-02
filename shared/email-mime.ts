@@ -199,7 +199,7 @@ const CONSUMER_WEBMAIL_DOMAINS = [
 
 const EMAIL_DOMAIN_REGEX = /[a-zA-Z0-9._%+-]+@([a-zA-Z0-9.-]+)/;
 const BANK_SENDER_DOMAIN_REGEX =
-  /(?:\.bank\.in$|hdfcbank|icicibank|sbi\.co\.in|sbicard|axisbank|kotak|idfcfirstbank|indusind|canarabank|bankofbaroda|pnb\.co\.in|pnbindia|federalbank|yesbank|aubank|rblbank|unionbankofindia|indianbank|bankofindia|centralbank|ucobank|iob\.in|southindianbank|kvbmail|ktkbank|cityunionbank|bandhanbank|\bsc\.com$|hsbc|dbs\.com|airtelbank|paytmbank|ippbonline|getonecard|aexp\.com|americanexpress)/i;
+  /(?:\.bank\.in$|hdfcbank|icicibank|sbi\.co\.in|statebank|sbicard|axisbank|kotak|idfcfirstbank|indusind|canarabank|bankofbaroda|pnb\.co\.in|pnbindia|federalbank|yesbank|aubank|rblbank|unionbankofindia|indianbank|bankofindia|centralbank|ucobank|iob\.in|southindianbank|kvbmail|ktkbank|cityunionbank|bandhanbank|\bsc\.com$|hsbc|dbs\.com|airtelbank|paytmbank|ippbonline|getonecard|aexp\.com|americanexpress)/i;
 const UPI_APP_DOMAIN_REGEX =
   /(?:googlepay|phonepe\.com|paytm\.com|amazonpay\.in|cred\.club|npci\.org\.in|jupiter\.money|epifi\.com|sliceit\.com|mobikwik\.com|navi\.com)/i;
 const GOOGLE_PAYMENT_SENDER_REGEX =
@@ -496,6 +496,13 @@ export function stripHtml(html: string): string {
     .trim();
 }
 
+const PAYMENT_SIGNAL_REGEX = /(?:₹|rs\.?|inr|upi|debited|credited|paid|sent|trf|transfer|amount|txn)/i;
+
+export function hasPaymentSignal(text: string): boolean {
+  if (!text) return false;
+  return /\d/.test(text) && PAYMENT_SIGNAL_REGEX.test(text);
+}
+
 export function extractPlainText(rawRfc822: string): string {
   if (!rawRfc822) return "";
   const [hdrsRaw, body] = splitHeadersAndBody(rawRfc822);
@@ -511,7 +518,14 @@ export function extractPlainText(rawRfc822: string): string {
     0,
   );
   const plainJoined = plain.join(" ").trim();
-  const combined =
-    plainJoined.length >= 12 ? plainJoined : `${plainJoined} ${stripHtml(html.join(" "))}`;
+  if (plainJoined && hasPaymentSignal(plainJoined)) {
+    return plainJoined.replace(/\s+/g, " ").trim();
+  }
+  const htmlStripped = stripHtml(html.join(" ")).trim();
+  const combined = htmlStripped
+    ? plainJoined
+      ? `${plainJoined} ${htmlStripped}`
+      : htmlStripped
+    : plainJoined;
   return combined.replace(/\s+/g, " ").trim();
 }

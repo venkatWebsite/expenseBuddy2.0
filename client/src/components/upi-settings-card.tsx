@@ -2,22 +2,28 @@ import React, { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import {
   Activity,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardPaste,
+  FlaskConical,
   Landmark,
   Loader2,
   MailCheck,
+  MessageSquareText,
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { extractPlainText, isVerifiedPaymentEmailHeader } from "@shared/email-mime";
 import UpiLogo from "./upi-logo";
 import UpiConsentDialog from "./upi-consent-dialog";
 import {
   UPI_APPS,
-  parseUpiNotificationText,
+  diagnoseUpiNotificationText,
+  parseEmailAlertText,
+  suggestCategoryForUpi,
   type AlertSourceId,
   type UpiAppId,
 } from "@/lib/upi-parser";
@@ -36,7 +42,86 @@ import {
   type NativeUpiStatus,
 } from "@/lib/upi-bridge";
 import { syncAllUpiTransactions } from "@/lib/upi-sync";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
+import { getCustomCategories, getProfile } from "@/lib/storage";
+
+const DIAG_STATUS_LABELS: Record<string, string> = {
+  captured: "Captured payment",
+  duplicate: "Duplicate skipped",
+  income_skipped: "Income skipped (Expenses Only)",
+  no_match: "Ignored (not a payment alert)",
+  source_disabled: "Source toggle is off",
+};
+
+interface SimulatorSample {
+  label: string;
+  appId: AlertSourceId;
+  senderTitle: string;
+  text: string;
+  isNegative?: boolean;
+}
+
+const SIMULATOR_SAMPLES: SimulatorSample[] = [
+  {
+    label: "₹500 SBI SMS (no ₹)",
+    appId: "bank_sms_alert",
+    senderTitle: "AD-SBIUPI-S",
+    text: "Dear UPI user A/C X6299 debited by 500.00 on date 02Jan27 trf to RAHUL SHARMA Refno 700123456789",
+  },
+  {
+    label: "₹500 ICICI SMS",
+    appId: "bank_sms_alert",
+    senderTitle: "JD-ICICIB-S",
+    text: "ICICI Bank Acct XX123 debited for Rs 500.00 on 02-Jan-27; RAHUL SHARMA credited. UPI:700123456789.",
+  },
+  {
+    label: "₹500 HDFC SMS",
+    appId: "bank_sms_alert",
+    senderTitle: "VK-HDFCBK-S",
+    text: "Sent Rs.500.00 From HDFC Bank A/C *1234 To PRIYA VERMA On 02/01/27 Ref 700123456789 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+  },
+  {
+    label: "₹40 GPay Chai",
+    appId: "google_pay",
+    senderTitle: "Google Pay",
+    text: "Paid ₹40 to Chai Point",
+  },
+  {
+    label: "Blocked Personal SMS",
+    appId: "bank_sms_alert",
+    senderTitle: "+91 98765 43210",
+    text: "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul",
+    isNegative: true,
+  },
+  {
+    label: "Blocked OTP",
+    appId: "bank_sms_alert",
+    senderTitle: "AD-HDFCBK-S",
+    text: "Your OTP for Rs.500.00 UPI txn is 654321. Do not share.",
+    isNegative: true,
+  },
+];
+
+interface LiveSimResult {
+  ok: boolean;
+  reason: string;
+  outcome?: "saved" | "queued" | "skipped" | "skipped_income";
+  amount?: number;
+  type?: "expense" | "income";
+  merchant?: string;
+  category?: string;
+  upiAppLabel?: string;
+}
+
+interface EmailSimSummary {
+  scanned: number;
+  verifiedBank: number;
+  saved: number;
+  queued: number;
+  duplicates: number;
+  personalDropped: number;
+  details: Array<{ label: string; status: "saved" | "queued" | "duplicate" | "dropped"; note: string }>;
+}
 
 function formatDiagTime(epochMs?: number): string {
   if (!epochMs) return "";
@@ -58,9 +143,13 @@ export default function UpiSettingsCard() {
   const [nativeStatus, setNativeStatus] = useState<NativeUpiStatus | null>(null);
   const [showConsent, setShowConsent] = useState(false);
   const [showMoreApps, setShowMoreApps] = useState(false);
-  const [showPasteTool, setShowPasteTool] = useState(false);
-  const [pasteAppId, setPasteAppId] = useState<AlertSourceId>("google_pay");
+  const [showPasteTool, setShowPasteTool] = useState(!isNative);
+  const [testerTab, setTesterTab] = useState<"notification" | "email">("notification");
+  const [pasteAppId, setPasteAppId] = useState<AlertSourceId>("bank_sms_alert");
+  const [pasteSenderTitle, setPasteSenderTitle] = useState("AD-SBIUPI-S");
   const [pasteText, setPasteText] = useState("");
+  const [liveSimResult, setLiveSimResult] = useState<LiveSimResult | null>(null);
+  const [emailSimSummary, setEmailSimSummary] = useState<EmailSimSummary | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
@@ -160,8 +249,11 @@ export default function UpiSettingsCard() {
     const next: UpiSettings = {
       ...settings,
       enabled: true,
-      trackBankEmails: isFirstConsent ? true : settings.trackBankEmails,
-      trackBankApps: isFirstConsent ? true : settings.trackBankApps,
+      autoSave: isFirstConsent ? true : settings.autoSave,
+      trackBankSms: true,
+      trackBankEmails: true,
+      trackBankApps: true,
+      settingsVersion: 2,
       consentAcceptedAt: new Date().toISOString(),
     };
     await persistSettings(next);
@@ -173,7 +265,7 @@ export default function UpiSettingsCard() {
         toast.error("Please enable Notification Access in Android Settings → Apps → Expense Buddy.");
       }
     } else {
-      toast.success("UPI, bank app & verified bank email tracking is now active");
+      toast.success("Live UPI, verified Bank SMS, bank app & bank email tracking is now active");
     }
   };
 
@@ -195,11 +287,18 @@ export default function UpiSettingsCard() {
     await persistSettings({ ...settings, enabledAppIds: nextIds });
   };
 
-  const handleToggleFallback = async (field: "trackBankEmails" | "trackBankApps") => {
-    const label = field === "trackBankEmails" ? "Bank Email Alerts" : "Bank App Alerts";
+  const handleToggleFallback = async (
+    field: "trackBankSms" | "trackBankEmails" | "trackBankApps",
+  ) => {
+    const label =
+      field === "trackBankSms"
+        ? "Bank SMS Alerts"
+        : field === "trackBankEmails"
+          ? "Bank Email Alerts"
+          : "Bank App Alerts";
     if (!isNative) {
       toast.info(
-        `Live push ${label} run only on the Android app. Use Email UPI Aggregator above to fetch emails on web.`,
+        `Live push ${label} run only on the Android app. Use the Local Live Tester below to test on web.`,
       );
       return;
     }
@@ -212,40 +311,195 @@ export default function UpiSettingsCard() {
     toast.info(`${label} ${nextVal ? "enabled" : "turned off"}`);
   };
 
+  const handleSelectSample = (sample: SimulatorSample) => {
+    setPasteAppId(sample.appId);
+    setPasteSenderTitle(sample.senderTitle);
+    setPasteText(sample.text);
+    setLiveSimResult(null);
+  };
+
   const handleQuickParse = () => {
     const raw = pasteText.trim();
     if (!raw) return;
 
-    const parsed = parseUpiNotificationText({
+    const diag = diagnoseUpiNotificationText({
       appId: pasteAppId,
+      title: pasteSenderTitle.trim() || undefined,
       text: raw,
     });
 
-    if (!parsed) {
-      toast.error(
-        pasteAppId === "bank_email"
-          ? "No verified Indian bank alert found (personal emails, statements, OTPs, offers & failed alerts are automatically blocked)."
-          : "No valid completed payment found (OTPs, PINs, failed alerts, offers & collect requests are automatically blocked).",
-      );
+    if (!diag.parsed) {
+      setLiveSimResult({
+        ok: false,
+        reason: diag.reason,
+      });
+      toast.error(diag.reason);
       return;
     }
 
-    const outcome = processDetectedUpiEvent(parsed, { sourceMode: "paste" });
-    if (outcome === "skipped") {
+    const parsed = diag.parsed;
+    const suggestion = suggestCategoryForUpi(
+      parsed.merchant,
+      parsed.type,
+      parsed.partyType,
+      getCustomCategories(),
+    );
+    const outcome = processDetectedUpiEvent(parsed, { sourceMode: "live" });
+    setLiveSimResult({
+      ok: outcome === "saved" || outcome === "queued",
+      reason:
+        outcome === "saved"
+          ? `Auto-saved live to Home Balance & History`
+          : outcome === "queued"
+            ? `Queued in Review Inbox on Home`
+            : outcome === "skipped_income"
+              ? `Skipped — Income tracking is turned off (Expenses Only)`
+              : `Skipped — Duplicate already recorded in window`,
+      outcome,
+      amount: parsed.amount,
+      type: parsed.type,
+      merchant: parsed.merchant,
+      category: suggestion.category,
+      upiAppLabel: parsed.upiAppLabel,
+    });
+
+    if (outcome === "skipped" || outcome === "skipped_income") {
       toast.info(
-        parsed.type === "income" && !settings.trackIncome
+        outcome === "skipped_income"
           ? "Skipped — Income tracking is turned off (Expenses Only mode)."
           : "Duplicate payment ignored.",
       );
-      return;
+    }
+  };
+
+  const handleRunEmailSim = () => {
+    const now = Date.now();
+    const hdfcHtmlRawMime = [
+      "From: HDFC Bank InstaAlerts <alerts@hdfcbank.net>",
+      'Content-Type: multipart/alternative; boundary="SIM_BOUND"',
+      "",
+      "--SIM_BOUND",
+      "Content-Type: text/plain; charset=UTF-8",
+      "",
+      "Please view this email in an HTML compatible email client.",
+      "--SIM_BOUND",
+      "Content-Type: text/html; charset=UTF-8",
+      "",
+      "<div>Rs.100.00 has been debited from account **1234 to VPA chai@okicici CHAI POINT on 02-01-27. Ref 700123456100.</div>",
+      "--SIM_BOUND--",
+      "",
+    ].join("\r\n");
+
+    const sampleEmails = [
+      {
+        label: "HDFC HTML-only ₹100 (Chai Point)",
+        from: "HDFC Bank InstaAlerts <alerts@hdfcbank.net>",
+        subject: "View: Account update for your HDFC Bank A/c",
+        body: extractPlainText(hdfcHtmlRawMime),
+        ts: now - 30_000,
+      },
+      {
+        label: "ICICI P2P ₹200 (Amit Patel)",
+        from: "ICICI Bank <alerts@icicibank.com>",
+        subject: "Transaction alert for your ICICI Bank Account",
+        body: "ICICI Bank Acct XX123 debited for Rs 200.00 on 02-Jan-27; AMIT PATEL credited. UPI:700123456200.",
+        ts: now - 20_000,
+      },
+      {
+        label: "HDFC Dup ₹500 (PRIYA VERMA)",
+        from: "HDFC Bank InstaAlerts <alerts@hdfcbank.net>",
+        subject: "Account update for your HDFC Bank A/c",
+        body: "Rs.500.00 has been debited from account **1234 to VPA priya@okaxis PRIYA VERMA on 02-01-27. Ref 700123456789.",
+        ts: now - 10_000,
+      },
+      {
+        label: "Personal Gmail (amit@gmail.com ₹300)",
+        from: "Amit Patel <amit@gmail.com>",
+        subject: "HDFC Bank paid ₹300",
+        body: "Hey I paid ₹300 for lunch today!",
+        ts: now - 5_000,
+      },
+    ];
+
+    let verifiedBank = 0;
+    let saved = 0;
+    let queued = 0;
+    let duplicates = 0;
+    let personalDropped = 0;
+    const details: EmailSimSummary["details"] = [];
+
+    for (const mail of sampleEmails) {
+      if (!isVerifiedPaymentEmailHeader(mail.from, mail.subject)) {
+        personalDropped += 1;
+        details.push({
+          label: mail.label,
+          status: "dropped",
+          note: "Blocked by header-first filter (personal sender)",
+        });
+        continue;
+      }
+      const parsed = parseEmailAlertText({
+        from: mail.from,
+        subject: mail.subject,
+        body: mail.body,
+        timestamp: mail.ts,
+      });
+      if (!parsed) {
+        details.push({
+          label: mail.label,
+          status: "dropped",
+          note: "No valid completed payment found",
+        });
+        continue;
+      }
+      verifiedBank += 1;
+      const outcome = processDetectedUpiEvent(parsed, { sourceMode: "batch" });
+      if (outcome === "saved") {
+        saved += 1;
+        details.push({
+          label: mail.label,
+          status: "saved",
+          note: `Auto-saved ${parsed.merchant} (${parsed.upiAppLabel})`,
+        });
+      } else if (outcome === "queued") {
+        queued += 1;
+        details.push({
+          label: mail.label,
+          status: "queued",
+          note: `Queued in Review Inbox (${parsed.merchant})`,
+        });
+      } else {
+        duplicates += 1;
+        details.push({
+          label: mail.label,
+          status: "duplicate",
+          note:
+            outcome === "skipped_income"
+              ? "Income skipped (Expenses Only)"
+              : "Deduped against existing SMS/Email transaction",
+        });
+      }
     }
 
-    setPasteText("");
-    toast.success(
-      outcome === "saved"
-        ? `Auto-saved ${parsed.partyType === "merchant" ? "merchant" : "P2P"} ${parsed.type}: ${parsed.merchant} (${parsed.upiAppLabel})`
-        : `Sent to Review Inbox on Home: ${parsed.merchant} (${parsed.upiAppLabel})`,
-    );
+    setEmailSimSummary({
+      scanned: sampleEmails.length,
+      verifiedBank,
+      saved,
+      queued,
+      duplicates,
+      personalDropped,
+      details,
+    });
+
+    if (saved + queued > 0) {
+      toast.success(
+        `Email sync simulated: ${saved + queued} new imported, ${duplicates} deduped, ${personalDropped} personal dropped.`,
+      );
+    } else {
+      toast.info(
+        `Email sync simulated: all ${duplicates} bank alerts already imported, ${personalDropped} personal dropped.`,
+      );
+    }
   };
 
   const statusBadge = !isNative
@@ -444,12 +698,25 @@ export default function UpiSettingsCard() {
                 </div>
               </div>
 
-              {(nativeStatus?.lastSeenAt || nativeStatus?.lastAlertAt) && (
+              {(nativeStatus?.lastSeenAt ||
+                nativeStatus?.lastAlertAt ||
+                nativeStatus?.lastDiagAt) && (
                 <div className="pt-1.5 border-t border-border/50 flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                   {nativeStatus.lastSeenAt ? (
                     <span>
                       Last seen alert: <strong>{nativeStatus.lastSeenApp || "Payment app"}</strong>{" "}
                       · {formatDiagTime(nativeStatus.lastSeenAt)}
+                    </span>
+                  ) : null}
+                  {nativeStatus.lastDiagStatus && nativeStatus.lastDiagAt ? (
+                    <span>
+                      Last check:{" "}
+                      <strong>
+                        {DIAG_STATUS_LABELS[nativeStatus.lastDiagStatus] ||
+                          nativeStatus.lastDiagStatus}
+                      </strong>
+                      {nativeStatus.lastDiagSource ? ` (${nativeStatus.lastDiagSource})` : ""} ·{" "}
+                      {formatDiagTime(nativeStatus.lastDiagAt)}
                     </span>
                   ) : null}
                   {nativeStatus.lastAlertAt ? (
@@ -463,8 +730,9 @@ export default function UpiSettingsCard() {
           )}
 
           <p className="text-[10px] text-muted-foreground leading-relaxed px-1">
-            Reads UPI app alerts directly. Bank App &amp; Bank Email Alerts keep ≤ ₹500 payments
-            tracked even when bank SMS alerts stop under Jan 2027 RBI rules.
+            Reads UPI apps &amp; verified DLT Bank SMS notifications live (zero{" "}
+            <code className="font-mono">READ_SMS</code>). Sync UPI also fetches silent ₹100–₹500
+            payments via Gmail SSO when SMS or email notifications are off.
           </p>
         </div>
 
@@ -619,11 +887,11 @@ export default function UpiSettingsCard() {
           )}
         </div>
 
-        {/* Opt-In Live Push Alerts for ≤ ₹500 (Android) */}
+        {/* Opt-In Live Push Alerts (Android) */}
         <div id="upi-live-push-section" className="border-t border-border/60 pt-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-foreground">
-              Live Push Alerts for ≤ ₹500 (Android)
+              Live Push Alerts (Android)
             </span>
             <span
               className={cn(
@@ -651,8 +919,20 @@ export default function UpiSettingsCard() {
             {(
               [
                 {
+                  field: "trackBankSms" as const,
+                  title: "Bank SMS Alerts (Notification Access)",
+                  recommended: true,
+                  subtitle:
+                    "Google/Samsung Messages · Verified DLT bank senders only · Zero READ_SMS · Drops personal texts & OTPs",
+                  detected: nativeStatus?.installedSmsApps || [],
+                  icon: <MessageSquareText className="w-4 h-4" />,
+                  iconClass: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400",
+                  ariaLabel: "Toggle opt-in Bank SMS Notification Alerts via Notification Access",
+                },
+                {
                   field: "trackBankEmails" as const,
                   title: "Bank Email Alerts",
+                  recommended: false,
                   subtitle: "Gmail, Outlook, Samsung, Yahoo · Verified bank alerts only",
                   detected: nativeStatus?.installedEmailApps || [],
                   icon: <MailCheck className="w-4 h-4" />,
@@ -662,6 +942,7 @@ export default function UpiSettingsCard() {
                 {
                   field: "trackBankApps" as const,
                   title: "Bank App Alerts",
+                  recommended: false,
                   subtitle: "HDFC, ICICI, SBI, Axis, Kotak, IDFC, Canara, BOB & 6 more banks",
                   detected: nativeStatus?.installedBankApps || [],
                   icon: <Landmark className="w-4 h-4" />,
@@ -702,6 +983,11 @@ export default function UpiSettingsCard() {
                         <p className="text-[11px] font-bold text-foreground leading-tight">
                           {row.title}
                         </p>
+                        {row.recommended && (
+                          <span className="text-[8px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-primary/15 text-primary leading-none">
+                            Recommended
+                          </span>
+                        )}
                         <span
                           className={cn(
                             "text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none",
@@ -746,63 +1032,234 @@ export default function UpiSettingsCard() {
             })}
           </div>
           <p className="text-[10px] text-muted-foreground leading-relaxed px-0.5">
-            Auto-deduped across sources (5-minute window for email sync) so UPI app and bank email
-            alerts never double-count.
+            Auto-deduped across sources (2-min live, 10-min email sync window) so UPI app, Bank
+            SMS, and bank email alerts never double-count.
           </p>
         </div>
 
-        {/* Local Quick Parse Tool (works on Web & Android without Notification Access) */}
-        <div className="border-t border-border/60 pt-4">
+        {/* Local Live Transaction & Email Sync Tester (works on Web & Android) */}
+        <div id="local-live-tester" className="border-t border-border/60 pt-4">
           <button
             type="button"
             onClick={() => setShowPasteTool((prev) => !prev)}
+            aria-expanded={showPasteTool}
             className="w-full flex items-center justify-between text-xs font-bold text-foreground"
           >
             <span className="flex items-center gap-1.5">
-              <ClipboardPaste className="w-3.5 h-3.5 text-primary" />
-              Quick Parse UPI Text (Local Test / Log)
+              <FlaskConical className="w-3.5 h-3.5 text-primary" />
+              Local Live Transaction &amp; Email Sync Tester
             </span>
             {showPasteTool ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
 
           {showPasteTool && (
-            <div className="mt-3 space-y-2.5">
-              <div className="flex items-center gap-2">
-                <UpiLogo appId={pasteAppId} size={28} />
-                <select
-                  aria-label="Select alert source for pasted text"
-                  value={pasteAppId}
-                  onChange={(e) => setPasteAppId(e.target.value as AlertSourceId)}
-                  className="flex-1 bg-secondary/45 border border-border/60 rounded-xl px-3 py-2 text-xs font-semibold outline-none"
+            <div className="mt-3 space-y-3">
+              {/* Two-tab switcher */}
+              <div className="grid grid-cols-2 gap-1.5 bg-secondary/50 p-1 rounded-xl border border-border/50">
+                <button
+                  type="button"
+                  onClick={() => setTesterTab("notification")}
+                  className={cn(
+                    "py-2 px-2 rounded-lg text-[10px] font-bold transition-all",
+                    testerTab === "notification"
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
                 >
-                  {UPI_APPS.map((app) => (
-                    <option key={app.id} value={app.id}>
-                      {app.label}
-                    </option>
-                  ))}
-                  <option value="bank_email">Bank Email Alert (≤ ₹500 RBI)</option>
-                  <option value="bank_app">Bank App Alert</option>
-                </select>
+                  Live Notification Simulator
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTesterTab("email")}
+                  className={cn(
+                    "py-2 px-2 rounded-lg text-[10px] font-bold transition-all",
+                    testerTab === "email"
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Sync ≤ ₹500 Email Simulator
+                </button>
               </div>
-              <textarea
-                rows={2}
-                value={pasteText}
-                onChange={(e) => setPasteText(e.target.value)}
-                placeholder={
-                  pasteAppId === "bank_email"
-                    ? 'e.g. "HDFC Bank InstaAlerts: Rs.120.00 debited from account **1234 to VPA tea@okicici CHAI POINT"'
-                    : 'e.g. "Paid ₹350 to Swiggy" or "Rahul Sharma paid you ₹500"'
-                }
-                className="w-full bg-secondary/35 border border-border/60 rounded-xl p-3 text-xs outline-none focus:border-primary/40 resize-none"
-              />
-              <button
-                type="button"
-                disabled={!pasteText.trim()}
-                onClick={handleQuickParse}
-                className="w-full py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold active:scale-[0.98] transition-all disabled:opacity-45"
-              >
-                Detect &amp; Categorize Locally
-              </button>
+
+              {testerTab === "notification" ? (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {SIMULATOR_SAMPLES.map((sample) => (
+                      <button
+                        key={sample.label}
+                        type="button"
+                        onClick={() => handleSelectSample(sample)}
+                        className={cn(
+                          "px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors",
+                          sample.isNegative
+                            ? "bg-rose-500/8 border-rose-500/25 text-rose-600 dark:text-rose-400 hover:bg-rose-500/15"
+                            : "bg-secondary/60 border-border/60 text-foreground hover:bg-accent",
+                        )}
+                      >
+                        {sample.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <UpiLogo appId={pasteAppId} size={28} />
+                    <select
+                      aria-label="Select alert source for simulated notification"
+                      value={pasteAppId}
+                      onChange={(e) => {
+                        const next = e.target.value as AlertSourceId;
+                        setPasteAppId(next);
+                        if (next === "bank_sms_alert" && !pasteSenderTitle) {
+                          setPasteSenderTitle("AD-SBIUPI-S");
+                        }
+                        setLiveSimResult(null);
+                      }}
+                      className="flex-1 bg-secondary/45 border border-border/60 rounded-xl px-3 py-2 text-xs font-semibold outline-none"
+                    >
+                      <option value="bank_sms_alert">Bank SMS Alert (DLT Verified)</option>
+                      <option value="bank_email">Bank Email Alert (≤ ₹500 RBI)</option>
+                      <option value="bank_app">Bank App Alert</option>
+                      {UPI_APPS.map((app) => (
+                        <option key={app.id} value={app.id}>
+                          {app.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <input
+                    type="text"
+                    aria-label="Simulated sender or notification title"
+                    value={pasteSenderTitle}
+                    onChange={(e) => {
+                      setPasteSenderTitle(e.target.value);
+                      setLiveSimResult(null);
+                    }}
+                    placeholder="Sender ID / Title (e.g. AD-SBIUPI-S, VK-HDFCBK-S, Google Pay)"
+                    className="w-full bg-secondary/35 border border-border/60 rounded-xl px-3 py-2 text-xs outline-none focus:border-primary/40"
+                  />
+
+                  <textarea
+                    rows={2}
+                    aria-label="Simulated alert text"
+                    value={pasteText}
+                    onChange={(e) => {
+                      setPasteText(e.target.value);
+                      setLiveSimResult(null);
+                    }}
+                    placeholder={
+                      pasteAppId === "bank_sms_alert"
+                        ? 'e.g. "Dear UPI user A/C X6299 debited by 500.00 on date 02Jan27 trf to RAHUL SHARMA Refno 700123456789"'
+                        : pasteAppId === "bank_email"
+                          ? 'e.g. "HDFC Bank InstaAlerts: Rs.120.00 debited from account **1234 to VPA tea@okicici CHAI POINT"'
+                          : 'e.g. "Paid ₹350 to Swiggy" or "Rahul Sharma paid you ₹500"'
+                    }
+                    className="w-full bg-secondary/35 border border-border/60 rounded-xl p-3 text-xs outline-none focus:border-primary/40 resize-none"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={!pasteText.trim()}
+                    onClick={handleQuickParse}
+                    className="w-full py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold active:scale-[0.98] transition-all disabled:opacity-45"
+                  >
+                    Simulate Live Notification
+                  </button>
+
+                  {liveSimResult && (
+                    <div
+                      role="status"
+                      className={cn(
+                        "rounded-xl border p-3 text-[11px] leading-relaxed flex items-start gap-2",
+                        liveSimResult.ok
+                          ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-800 dark:text-emerald-200"
+                          : liveSimResult.outcome === "skipped" ||
+                              liveSimResult.outcome === "skipped_income"
+                            ? "bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-200"
+                            : "bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300",
+                      )}
+                    >
+                      {liveSimResult.ok ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
+                      ) : (
+                        <XCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                      )}
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-bold">{liveSimResult.reason}</p>
+                        {liveSimResult.merchant && typeof liveSimResult.amount === "number" && (
+                          <p className="text-[10px] opacity-90">
+                            {liveSimResult.type === "income" ? "+" : "-"}
+                            {formatCurrency(
+                              liveSimResult.amount,
+                              getProfile()?.currency || "₹",
+                            )}{" "}
+                            · <strong>{liveSimResult.merchant}</strong> ·{" "}
+                            {liveSimResult.category} · {liveSimResult.upiAppLabel}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <p className="text-[10px] text-muted-foreground leading-relaxed">
+                    Simulates tapping <strong>Sync UPI</strong> when SMS &amp; email push
+                    notifications are disabled on your phone: tests HTML-only HDFC (₹100 Chai
+                    Point), ICICI P2P (₹200 Amit Patel), a duplicate ₹500 HDFC email (deduped
+                    against live SMS), and a blocked personal Gmail (<code>amit@gmail.com</code>).
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={handleRunEmailSim}
+                    className="w-full py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Run Simulated Email Sync Batch
+                  </button>
+
+                  {emailSimSummary && (
+                    <div
+                      role="status"
+                      className="rounded-xl bg-secondary/45 border border-border/60 p-3 space-y-2 text-[10px]"
+                    >
+                      <p className="font-bold text-foreground">
+                        Scanned {emailSimSummary.scanned} · Verified Bank:{" "}
+                        {emailSimSummary.verifiedBank} · Saved: {emailSimSummary.saved} · Queued:{" "}
+                        {emailSimSummary.queued} · Deduped: {emailSimSummary.duplicates} · Personal
+                        Dropped: {emailSimSummary.personalDropped}
+                      </p>
+                      <ul className="space-y-1">
+                        {emailSimSummary.details.map((item) => (
+                          <li
+                            key={item.label}
+                            className="flex items-start justify-between gap-2 border-t border-border/40 pt-1"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-foreground truncate">{item.label}</p>
+                              <p className="text-muted-foreground leading-snug">{item.note}</p>
+                            </div>
+                            <span
+                              className={cn(
+                                "text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase shrink-0",
+                                item.status === "saved" || item.status === "queued"
+                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                                  : item.status === "duplicate"
+                                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                    : "bg-rose-500/15 text-rose-700 dark:text-rose-400",
+                              )}
+                            >
+                              {item.status}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

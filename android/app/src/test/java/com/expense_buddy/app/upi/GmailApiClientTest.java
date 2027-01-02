@@ -107,4 +107,23 @@ public class GmailApiClientTest {
 
         assertNull(GmailApiClient.parseFullMessageJson(personalMsg.toString(), ts - 60_000L, ts + 60_000L));
     }
+
+    @Test
+    public void fallsBackToHtmlWhenPlainTextPartIsBoilerplate() throws Exception {
+        JSONObject boilerplatePlain = new JSONObject()
+                .put("mimeType", "text/plain")
+                .put("filename", "")
+                .put("body", new JSONObject().put("data", b64Url("Please view this email in an HTML compatible email client.")));
+        JSONObject htmlPart = new JSONObject()
+                .put("mimeType", "text/html")
+                .put("filename", "")
+                .put("body", new JSONObject().put("data", b64Url("<div>Rs.100.00 has been debited from account **1234 to VPA chai@okicici CHAI POINT</div>")));
+        JSONObject multipart = new JSONObject()
+                .put("mimeType", "multipart/alternative")
+                .put("parts", new JSONArray().put(boilerplatePlain).put(htmlPart));
+
+        String extracted = GmailApiClient.extractPayloadPlainText(multipart, "fallback");
+        assertTrue(extracted.contains("Rs.100.00 has been debited"));
+        assertTrue(extracted.contains("CHAI POINT"));
+    }
 }

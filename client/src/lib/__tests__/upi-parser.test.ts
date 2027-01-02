@@ -407,4 +407,136 @@ describe("UPI & Bank Alert Notification Parser", () => {
     assert.ok(payzapp);
     assert.equal(payzapp.upiAppLabel, "HDFC PayZapp");
   });
+
+  it("defaults autoSave to true and trackBankSms to false while keeping SMS apps out of UPI_APPS", () => {
+    assert.equal(DEFAULT_UPI_SETTINGS.autoSave, true);
+    assert.equal(DEFAULT_UPI_SETTINGS.trackBankSms, false);
+    assert.deepEqual(DEFAULT_UPI_SETTINGS.enabledAppIds, ["google_pay", "phonepe", "paytm"]);
+    const pkgs = new Set(UPI_APPS.map((a) => a.packageName));
+    assert.equal(pkgs.has("com.whatsapp"), false);
+    assert.equal(pkgs.has("com.google.android.apps.messaging"), false);
+  });
+
+  it("parses verified DLT Bank SMS alerts including SBI currency-less, ICICI debit+credited, HDFC footer, and Canara Avail.bal", () => {
+    const sbiDebit = parseUpiNotificationText({
+      packageName: "com.google.android.apps.messaging",
+      title: "AD-SBIUPI-S",
+      text: "Dear UPI user A/C X6299 debited by 500.00 on date 02Jan27 trf to RAHUL SHARMA Refno 700123456789",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(sbiDebit);
+    assert.equal(sbiDebit.amount, 500);
+    assert.equal(sbiDebit.type, "expense");
+    assert.equal(sbiDebit.merchant, "RAHUL SHARMA");
+    assert.equal(sbiDebit.partyType, "person");
+    assert.equal(sbiDebit.upiAppLabel, "SBI SMS");
+    assert.equal(sbiDebit.sourceKind, "bank_sms_alert");
+    assert.equal(
+      suggestCategoryForUpi(sbiDebit.merchant, sbiDebit.type, sbiDebit.partyType).category,
+      "Transfers & P2P",
+    );
+
+    const sbiCredit = parseUpiNotificationText({
+      packageName: "com.samsung.android.messaging",
+      title: "VM-SBIINB",
+      text: "Dear SBI User, your A/c X6299-credited by 500.0 on 02Jan27 transfer from PRIYA VERMA",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(sbiCredit);
+    assert.equal(sbiCredit.amount, 500);
+    assert.equal(sbiCredit.type, "income");
+    assert.equal(sbiCredit.merchant, "PRIYA VERMA");
+    assert.equal(
+      suggestCategoryForUpi(sbiCredit.merchant, sbiCredit.type, sbiCredit.partyType).category,
+      "Peer Transfer",
+    );
+
+    const iciciDebit = parseUpiNotificationText({
+      packageName: "com.google.android.apps.messaging",
+      title: "JD-ICICIB-S",
+      text: "ICICI Bank Acct XX123 debited for Rs 500.00 on 02-Jan-27; RAHUL SHARMA credited. UPI:700123456789.",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(iciciDebit);
+    assert.equal(iciciDebit.amount, 500);
+    assert.equal(iciciDebit.type, "expense");
+    assert.equal(iciciDebit.merchant, "RAHUL SHARMA");
+    assert.equal(iciciDebit.upiAppLabel, "ICICI Bank SMS");
+    assert.equal(iciciDebit.sourceKind, "bank_sms_alert");
+
+    const hdfcSms = parseUpiNotificationText({
+      packageName: "com.google.android.apps.messaging",
+      title: "VK-HDFCBK-S",
+      text: "Sent Rs.500.00 From HDFC Bank A/C *1234 To RAHUL SHARMA On 02/01/27 Ref 700123456789 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(hdfcSms);
+    assert.equal(hdfcSms.amount, 500);
+    assert.equal(hdfcSms.type, "expense");
+    assert.equal(hdfcSms.merchant, "RAHUL SHARMA");
+    assert.equal(hdfcSms.upiAppLabel, "HDFC Bank SMS");
+
+    const canaraSms = parseUpiNotificationText({
+      packageName: "com.google.android.apps.messaging",
+      title: "AX-CANBNK-S",
+      text: "Rs.120.00 debited from A/C XX9988 to CHAI POINT on 02-01-27 Ref 700123456700. Avail.bal Rs.14,500.00",
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(canaraSms);
+    assert.equal(canaraSms.amount, 120);
+    assert.equal(canaraSms.type, "expense");
+    assert.equal(canaraSms.merchant, "CHAI POINT");
+    assert.equal(canaraSms.upiAppLabel, "Canara Bank SMS");
+  });
+
+  it("strictly rejects phone numbers, personal contacts, -P promos, OTPs, empty senders, and WhatsApp for SMS alerts", () => {
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.apps.messaging",
+        title: "+91 98765 43210",
+        text: "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul",
+      }),
+      null,
+    );
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.apps.messaging",
+        title: "Rahul Sharma",
+        text: "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul",
+      }),
+      null,
+    );
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.apps.messaging",
+        title: "AD-HDFCBK-P",
+        text: "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul",
+      }),
+      null,
+    );
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.apps.messaging",
+        title: "AD-HDFCBK-S",
+        text: "Your OTP for Rs.500 is 654321",
+      }),
+      null,
+    );
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.google.android.apps.messaging",
+        title: "",
+        text: "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul",
+      }),
+      null,
+    );
+    assert.equal(
+      parseUpiNotificationText({
+        packageName: "com.whatsapp",
+        title: "AD-HDFCBK-S",
+        text: "Sent Rs.500.00 from HDFC Bank A/C *1234 to Rahul",
+      }),
+      null,
+    );
+  });
 });

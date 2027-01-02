@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Privacy Policy — Expense Buddy</title>
-    <meta name="description" content="Privacy Policy and Security Practices for Expense Buddy v2.4.0 (Android &amp; Web)." />
+    <meta name="description" content="Privacy Policy and Security Practices for Expense Buddy v2.4.1 (Android &amp; Web)." />
     <style>
       :root {
         color-scheme: light dark;
@@ -95,7 +95,7 @@
   </head>
   <body>
     <main class="card">
-      <span class="badge">Expense Buddy v2.4.0</span>
+      <span class="badge">Expense Buddy v2.4.1</span>
       <h1>Privacy Policy for Expense Buddy</h1>
       <p class="updated">Effective date: January 2, 2027 · Package ID: <code>com.expense_buddy.app</code></p>
 
@@ -126,15 +126,16 @@
         <code>NotificationListenerService</code> API:
       </p>
       <ul>
-        <li><strong>Off by default &amp; prominent disclosure:</strong> Tracking requires both your explicit in-app consent and granting Android Notification Access manually in system Settings. Opting in enables on-device detection for UPI apps, Indian bank apps, and verified bank alert emails — each source can be toggled off individually anytime, or revoked completely.</li>
-        <li><strong>One-tap Sync UPI &amp; active tray check:</strong> Tapping <strong>Sync UPI</strong> rebinds the listener if needed, scans currently active notifications in your shade strictly against your enabled allowlist, drains any queued events, and (if Gmail SSO is connected) fetches Today's verified payment alert emails.</li>
+        <li><strong>Off by default &amp; prominent disclosure:</strong> Tracking requires both your explicit in-app consent and granting Android Notification Access manually in system Settings. Opting in enables on-device detection for UPI apps, verified DLT bank SMS notifications, Indian bank apps, and verified bank alert emails — each source can be toggled off individually anytime, or revoked completely.</li>
+        <li><strong>One-tap Sync UPI &amp; active tray check:</strong> Tapping <strong>Sync UPI</strong> rebinds the listener if needed, scans currently active notifications in your shade strictly against your enabled allowlist, drains any queued events, and (if Gmail SSO is connected) fetches Today's verified payment alert emails (so even ₹100–₹500 payments with SMS/email push notifications turned off are captured).</li>
         <li><strong>UPI Apps (top 3 enabled by default, 10 optional):</strong> By default, only Google Pay, PhonePe, and Paytm are selected. You may optionally expand and enable BHIM, CRED, Amazon Pay (payment alerts only; shipping alerts are ignored), Navi, Super.money, MobiKwik, Jupiter, Fi Money, Slice, and FamApp.</li>
+        <li><strong>Bank SMS Notification Alerts (Zero <code>READ_SMS</code>):</strong> Because UPI apps rarely post notifications for outgoing payments, Expense Buddy can read verified bank transaction notifications shown by Android's default SMS apps (Google Messages, Samsung Messages, Messages, OnePlus, Xiaomi, OPPO, ColorOS, and Vivo Messages) strictly via <code>NotificationListenerService</code> — <strong>never</strong> requesting <code>READ_SMS</code> or <code>RECEIVE_SMS</code>. Every SMS notification is strictly gated in memory by verified Indian DLT bank/UPI sender IDs and banking transaction context; phone numbers, personal contacts, <code>-P</code> promotional senders, OTPs, and non-bank texts are dropped immediately in RAM without being saved, logged, or transmitted.</li>
         <li><strong>Bank App Alerts:</strong> To catch silent payments ≤ ₹500 under January 2027 RBI SMS rules, Expense Buddy supports push notifications from 14 major Indian banks across 22 app packages (including HDFC Bank / PayZapp, ICICI Bank, SBI / BHIM SBI Pay, Axis Bank / Axis Pay, Kotak Bank / 811, IDFC FIRST Bank, IndusInd Bank, Canara Bank, Bank of Baroda, PNB, Federal Bank, YES Bank, AU Bank, and RBL Bank).</li>
         <li><strong>Bank Email Push Alerts:</strong> Because RBI continues to mandate bank email alerts for every transaction including ≤ ₹500, Expense Buddy can detect alert notifications from Gmail, Outlook, Samsung Email, or Yahoo Mail. Every email notification is gated strictly in memory against <strong>both</strong> a verified Indian bank sender/domain and banking transaction context — all personal emails, newsletters, statements, and non-bank emails are dropped immediately in RAM without ever being saved, logged, or transmitted.</li>
-        <li><strong>No SMS or personal chats:</strong> Notifications from SMS apps, WhatsApp, Telegram, or any non-allowlisted app are dropped immediately in memory without being inspected, logged, or stored.</li>
-        <li><strong>On-device parsing, PII redaction &amp; cross-source dedupe:</strong> Any notification containing OTPs, PINs, MPINs, CVVs, login codes, collect requests, failed alerts, statements, due-date reminders, or non-transactional promos is discarded before extraction. Balance clauses (e.g., <em>Avl Bal</em>), UPI IDs/VPAs, 10+ digit phone/account/UTR numbers, and masked account suffixes (e.g., <code>**1234</code>, <code>XX5678</code>) are stripped in memory. Raw notification text is never saved, logged, or sent off your device. Duplicate alerts across UPI apps, bank apps, and bank emails with the same type and amount are automatically deduplicated.</li>
+        <li><strong>No personal chats:</strong> Notifications from WhatsApp, Telegram, or any non-allowlisted app are dropped immediately in memory without being inspected, logged, or stored.</li>
+        <li><strong>On-device parsing, PII redaction &amp; cross-source dedupe:</strong> Any notification containing OTPs, PINs, MPINs, CVVs, login codes, collect requests, failed alerts, statements, due-date reminders, or non-transactional promos is discarded before extraction. Balance clauses (e.g., <em>Avl Bal</em> / <em>Avail.bal</em>), UPI IDs/VPAs, 10+ digit phone/account/UTR numbers, and masked account suffixes (e.g., <code>**1234</code>, <code>XX5678</code>) are stripped in memory. Raw notification text is never saved, logged, or sent off your device. Duplicate alerts across UPI apps, bank SMS, bank apps, and bank emails with the same type and amount are automatically deduplicated.</li>
         <li><strong>Battery settings shortcut:</strong> Settings provides a read-only check and shortcut to Android's Battery Optimization settings so you can choose <em>Unrestricted</em> if your phone kills the background listener.</li>
-        <li><strong>Review control:</strong> By default, detected payments enter an on-device Review Inbox for your approval (with an optional Auto-Save toggle and optional Expenses-Only toggle).</li>
+        <li><strong>Auto-Save default &amp; Review Inbox control:</strong> Detected payments <strong>Auto-Save</strong> directly into your balance and transaction history by default for live tracking (you can switch to the on-device Review Inbox or Expenses-Only mode anytime in Sync &amp; UPI settings).</li>
       </ul>
 
       <h2>3. Optional Passwordless Google Gmail SSO Sync (Read-Only)</h2>
@@ -177,14 +178,14 @@
         month or all time), the file is generated <strong>directly on your device</strong>. On
         Android, the file is placed in temporary app cache and handed to the system Share/Save sheet
         so you control where it is stored or shared. CSV exports include a <code>Source</code> column
-        indicating Manual, UPI, Bank App, or Bank Email entries. Expense Buddy does not request broad external storage permissions.
+        indicating Manual, UPI, Bank SMS, Bank App, or Bank Email entries. Expense Buddy does not request broad external storage permissions.
       </p>
 
       <h2>7. Security Measures</h2>
       <ul>
         <li><strong>Encrypted Transport Only:</strong> Cleartext HTTP traffic is disabled on Android (<code>usesCleartextTraffic="false"</code>). Direct Gmail REST API calls strictly enforce HTTPS to <code>gmail.googleapis.com</code>.</li>
         <li><strong>Local Storage Protection:</strong> <code>allowBackup="false"</code> prevents ADB/cloud extraction of local financial records and linked email metadata. Legacy IMAP entries (if any) are encrypted with Android Keystore AES-256-GCM and wiped immediately on unlink.</li>
-        <li><strong>Cross-Source Dedupe:</strong> Duplicate alerts across UPI apps, bank apps, and bank emails are deduplicated automatically (within a 2-minute window for live alerts and 5 minutes for email sync).</li>
+        <li><strong>Cross-Source Dedupe:</strong> Duplicate alerts across UPI apps, bank SMS, bank apps, and bank emails are deduplicated automatically (within a 2-minute window for live alerts and 10 minutes for email sync).</li>
         <li><strong>OAuth &amp; Web Protections:</strong> Signed CSRF <code>state</code> verification, single-use mobile exchange codes (2-minute TTL), HMAC-SHA256 bearer tokens, rate limiting, HSTS, CSP, <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: DENY</code>, zero logging of <code>/api/auth</code> or <code>/api/email</code> payloads, and CSV formula-injection neutralization.</li>
       </ul>
 

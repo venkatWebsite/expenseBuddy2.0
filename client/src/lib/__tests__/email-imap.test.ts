@@ -310,4 +310,36 @@ describe("IMAP SSRF Protection & Mock Stream Protocol", () => {
     assert.ok(server.receivedCommands.every((c) => !/FETCH 3 /.test(c)));
     assert.ok(server.receivedCommands.some((c) => /FETCH 2 \(BODY\.PEEK\[\]<0\.\d+>\)/.test(c)));
   });
+
+  it("falls back to text/html when text/plain is boilerplate without payment signals", () => {
+    const rawHtmlFallback = [
+      "From: HDFC Bank InstaAlerts <alerts@hdfcbank.net>",
+      'Content-Type: multipart/alternative; boundary="ALT1"',
+      "",
+      "--ALT1",
+      "Content-Type: text/plain; charset=UTF-8",
+      "",
+      "Please view this email in an HTML compatible email client.",
+      "--ALT1",
+      "Content-Type: text/html; charset=UTF-8",
+      "",
+      "<div>Rs.100.00 has been debited from account **1234 to VPA chai@okicici CHAI POINT on 02-01-27.</div>",
+      "--ALT1--",
+      "",
+    ].join("\r\n");
+
+    const extracted = extractPlainText(rawHtmlFallback);
+    assert.ok(extracted.includes("Rs.100.00 has been debited"));
+    const parsed = parseEmailAlertText({
+      from: "HDFC Bank InstaAlerts <alerts@hdfcbank.net>",
+      subject: "Account update",
+      body: extracted,
+      timestamp: 1_700_000_000_000,
+    });
+    assert.ok(parsed);
+    assert.equal(parsed.amount, 100);
+    assert.equal(parsed.type, "expense");
+    assert.equal(parsed.merchant, "CHAI POINT");
+    assert.equal(suggestCategoryForUpi(parsed.merchant, parsed.type, parsed.partyType).category, "Food & Dining");
+  });
 });

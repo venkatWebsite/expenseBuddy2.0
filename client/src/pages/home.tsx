@@ -104,7 +104,11 @@ export default function Home() {
 
   const handleQuickUpiSync = async () => {
     if (!upiAutoEnabled && !emailVerified) {
-      toast.info("Turn on UPI Auto-Tracking or connect Gmail SSO to sync payments.");
+      toast.info(
+        isNative
+          ? "Turn on UPI Auto-Tracking or connect Gmail SSO to sync payments."
+          : "Open Sync & UPI to test live Bank SMS alerts & ≤ ₹500 email sync locally.",
+      );
       setLocation("/profile?tab=sync");
       return;
     }
@@ -119,6 +123,10 @@ export default function Home() {
         );
       } else if (isNative && res.nativeStatus && !res.nativeStatus.permissionGranted) {
         toast.warning("Grant Notification Access in Sync & UPI to detect live alerts.");
+      } else if (isNative && !res.emailAttempted) {
+        toast.info(
+          "No new notifications. Connect Gmail SSO in Sync & UPI to fetch ₹100–₹500 emails when SMS/email alerts are off.",
+        );
       } else {
         toast.info("All caught up — no new UPI payments found.");
       }
@@ -400,13 +408,15 @@ export default function Home() {
             <div className="min-w-0">
               <p className="text-xs font-bold text-foreground leading-tight">UPI Sync</p>
               <p className="text-[10px] text-muted-foreground truncate leading-tight mt-0.5">
-                {emailVerified && upiAutoEnabled
-                  ? "Live alerts · Gmail SSO"
-                  : emailVerified
-                    ? "Gmail SSO · Tap to sync"
-                    : upiAutoEnabled
-                      ? "Live alerts active"
-                      : "Set up live UPI & Gmail SSO"}
+                {!isNative && !emailVerified
+                  ? "Test Live Sync & UPI"
+                  : emailVerified && upiAutoEnabled
+                    ? "Auto-Save · Live SMS/UPI + Gmail"
+                    : emailVerified
+                      ? "Gmail SSO · Tap to sync"
+                      : upiAutoEnabled
+                        ? "Live alerts · Link Gmail for ≤ ₹500"
+                        : "Set up live SMS/UPI & Gmail SSO"}
               </p>
             </div>
           </div>

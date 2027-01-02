@@ -48,10 +48,12 @@ export default function UpiConsentDialog({
               What Expense Buddy reads
             </p>
             <p className="text-muted-foreground leading-relaxed pl-5">
-              Payment alerts from the UPI apps you enable (Google Pay, PhonePe, and Paytm by
-              default, plus optional others), Indian bank app alerts, and verified bank-sender
-              transaction alert emails — so ₹500 and smaller payments are captured even when bank SMS
-              stops. You can toggle each source off individually anytime.
+              Payment alerts from your enabled UPI apps (Google Pay, PhonePe, and Paytm by default),
+              verified DLT <strong>Bank SMS notification alerts</strong> (via Notification Access
+              only — zero <code>READ_SMS</code>), Indian bank app alerts, and verified bank-sender
+              emails. Detected payments <strong>Auto-Save</strong> directly to your balance and
+              history (switchable to Review Inbox anytime). You can toggle each source off
+              individually.
             </p>
           </div>
 
@@ -61,9 +63,9 @@ export default function UpiConsentDialog({
               What is never accessed or uploaded
             </p>
             <ul className="text-muted-foreground space-y-1 pl-5 list-disc leading-relaxed">
-              <li>No SMS inbox (READ_SMS), no bank logins, no Accessibility access</li>
+              <li>Zero SMS inbox (<code>READ_SMS</code> / <code>RECEIVE_SMS</code>), bank logins, or Accessibility access</li>
               <li>No WhatsApp, Telegram, or personal chat notifications</li>
-              <li>Personal emails, statements, OTPs, PINs, VPAs, account numbers &amp; UTRs are dropped/stripped in memory</li>
+              <li>Phone numbers, personal contacts, <code>-P</code> promo senders, personal emails, statements, OTPs, PINs, VPAs, account numbers &amp; UTRs are dropped/stripped in memory</li>
               <li>Zero notification text is ever saved or sent to any server</li>
             </ul>
           </div>

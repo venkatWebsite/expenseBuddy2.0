@@ -55,7 +55,9 @@ export function buildTransactionsCsv(transactions: Transaction[]): string {
     escapeCsvCell(t.note || ""),
     escapeCsvCell(
       t.source === "upi"
-        ? t.upiAppId === "bank_email" || t.upiAppId === "bank_app"
+        ? t.upiAppId === "bank_email" ||
+          t.upiAppId === "bank_app" ||
+          t.upiAppId === "bank_sms_alert"
           ? t.upiApp || "Bank Alert"
           : `UPI (${t.upiApp || "UPI"})`
         : "Manual",

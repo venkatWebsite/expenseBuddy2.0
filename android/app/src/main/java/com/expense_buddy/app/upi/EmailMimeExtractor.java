@@ -77,7 +77,7 @@ public final class EmailMimeExtractor {
     };
 
     private static final Pattern BANK_SENDER_DOMAIN_PATTERN = Pattern.compile(
-            "(?i)(?:\\.bank\\.in$|hdfcbank|icicibank|sbi\\.co\\.in|sbicard|axisbank|kotak|idfcfirstbank|indusind|canarabank|bankofbaroda|pnb\\.co\\.in|pnbindia|federalbank|yesbank|aubank|rblbank|unionbankofindia|indianbank|bankofindia|centralbank|ucobank|iob\\.in|southindianbank|kvbmail|ktkbank|cityunionbank|bandhanbank|\\bsc\\.com$|hsbc|dbs\\.com|airtelbank|paytmbank|ippbonline|getonecard|aexp\\.com|americanexpress)");
+            "(?i)(?:\\.bank\\.in$|hdfcbank|icicibank|sbi\\.co\\.in|statebank|sbicard|axisbank|kotak|idfcfirstbank|indusind|canarabank|bankofbaroda|pnb\\.co\\.in|pnbindia|federalbank|yesbank|aubank|rblbank|unionbankofindia|indianbank|bankofindia|centralbank|ucobank|iob\\.in|southindianbank|kvbmail|ktkbank|cityunionbank|bandhanbank|\\bsc\\.com$|hsbc|dbs\\.com|airtelbank|paytmbank|ippbonline|getonecard|aexp\\.com|americanexpress)");
 
     private static final Pattern UPI_APP_DOMAIN_PATTERN = Pattern.compile(
             "(?i)(?:googlepay|phonepe\\.com|paytm\\.com|amazonpay\\.in|cred\\.club|npci\\.org\\.in|jupiter\\.money|epifi\\.com|sliceit\\.com|mobikwik\\.com|navi\\.com)");
@@ -327,6 +327,21 @@ public final class EmailMimeExtractor {
         return false;
     }
 
+    private static final Pattern PAYMENT_SIGNAL_PATTERN = Pattern.compile(
+            "(?i)(?:₹|rs\\.?|inr|upi|debited|credited|paid|sent|trf|transfer|amount|txn)");
+
+    public static boolean hasPaymentSignal(String text) {
+        if (text == null || text.isEmpty()) return false;
+        boolean hasDigit = false;
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isDigit(text.charAt(i))) {
+                hasDigit = true;
+                break;
+            }
+        }
+        return hasDigit && PAYMENT_SIGNAL_PATTERN.matcher(text).find();
+    }
+
     public static String extractPlainText(String rawRfc822) {
         if (rawRfc822 == null || rawRfc822.isEmpty()) return "";
         String[] split = splitHeadersAndBody(rawRfc822);
@@ -340,7 +355,14 @@ public final class EmailMimeExtractor {
         StringBuilder html = new StringBuilder();
         collectTextParts(contentType, transferEncoding, split[1], plain, html, 0);
 
-        String best = plain.length() >= 12 ? plain.toString() : (plain.toString() + " " + stripHtml(html.toString()));
+        String plainStr = plain.toString().trim();
+        if (!plainStr.isEmpty() && hasPaymentSignal(plainStr)) {
+            return plainStr.replaceAll("\\s+", " ").trim();
+        }
+        String htmlStr = stripHtml(html.toString()).trim();
+        String best = !htmlStr.isEmpty()
+                ? (plainStr.isEmpty() ? htmlStr : plainStr + " " + htmlStr)
+                : plainStr;
         return best.replaceAll("\\s+", " ").trim();
     }
 
